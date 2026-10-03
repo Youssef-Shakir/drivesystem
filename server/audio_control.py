@@ -563,6 +563,48 @@ class AudioController:
         for device, volume in self.volumes.items():
             self.set_volume(device, volume)
         self.set_mode(self.mode)
+        self.fix_h510_pro_mixer_controls()
+
+    def fix_h510_pro_mixer_controls(self) -> None:
+        """
+        The H510-PRO USB wireless headset dongle (primary headset) exposes
+        FOUR separate ALSA mixer controls instead of one each for
+        playback/capture - 'PCM',0 and 'PCM',1 for output, 'Mic',0 and
+        'Mic',1 for input. PipeWire's own volume control (what
+        set_headset_volume/the dashboard slider actually touch) only
+        reaches ONE of each pair; the other sits at whatever the
+        hardware's own power-on default is - 0% on this unit - and
+        nothing in the normal PipeWire volume path ever touches it. The
+        result: pw-play reports success, the dashboard shows full
+        volume, and literally no audio reaches the earpiece (or no audio
+        is captured from the mic) because the SECOND control is silently
+        gating it shut. Confirmed live by working through `amixer -c
+        <card>` directly - found 'PCM',1 and 'Mic',0 sitting at 0% while
+        everything PipeWire-visible reported 100%.
+
+        This is pure ALSA hardware state, not something `wpctl`/PipeWire
+        volume ever restores - it resets to the device's own power-on
+        default on every reboot and likely every USB replug, so it has
+        to be re-applied every time this service starts, not just fixed
+        once by hand. Addressed by stable ALSA card *name* ("headset",
+        from this device's own USB product string), not a numeric index
+        - indices are assigned by enumeration order and aren't guaranteed
+        stable across reboots when multiple USB audio devices are
+        present (and this box has several).
+
+        Best-effort and silent if the card isn't present (e.g. this
+        headset unplugged, or a different one in use) - never raises,
+        since a missing secondary mixer control on a different headset
+        model is not an error.
+        """
+        for control in ("PCM,1", "Mic,0"):
+            try:
+                subprocess.run(
+                    ["amixer", "-D", "hw:CARD=headset", "sset", control, "100%"],
+                    capture_output=True, text=True, timeout=5,
+                )
+            except Exception as e:
+                logger.debug(f"H510-PRO mixer fixup for {control} skipped: {e}")
 
 
 # Global audio controller instance
