@@ -41,12 +41,26 @@ class AudioController:
         outdoor_speaker_node: str,
         headset_sink_node: str,
         headset_source_node: str,
+        indoor_speaker_node: str = "",
+        backup_headset_sink_node: str = "",
+        backup_headset_source_node: str = "",
         default_volumes: Optional[dict[str, float]] = None,
     ):
         self.outdoor_mic_node = outdoor_mic_node
         self.outdoor_speaker_node = outdoor_speaker_node
         self.headset_sink_node = headset_sink_node
         self.headset_source_node = headset_source_node
+        # The indoor notification speaker (a small USB audio dongle feeding
+        # a standalone speaker) - separate from the staff headset, so a
+        # car-arrival notification reaches staff even without the headset
+        # on, and isn't competing with the customer-call audio the headset
+        # carries. See main.py's on_car_arrived/on_car_left.
+        self.indoor_speaker_node = indoor_speaker_node
+        # The BACKUP staff headset (Bluetooth M890BT) - runs in parallel
+        # with the primary headset_sink/source_node above; see
+        # pipewire/99-drivethru-aec.conf's Loopback 3/4 and main.py.
+        self.backup_headset_sink_node = backup_headset_sink_node
+        self.backup_headset_source_node = backup_headset_source_node
 
         # Current state
         self.volumes: dict[str, float] = default_volumes or {
@@ -54,13 +68,22 @@ class AudioController:
             "outdoor_speaker": 0.8,
             "headset": 1.0,
             "indoor_mic": 1.0,
+            "indoor_speaker": 1.0,
+            "backup_headset": 1.0,
+            "backup_indoor_mic": 1.0,
         }
         self.volumes.setdefault("indoor_mic", 1.0)
+        self.volumes.setdefault("indoor_speaker", 1.0)
+        self.volumes.setdefault("backup_headset", 1.0)
+        self.volumes.setdefault("backup_indoor_mic", 1.0)
         self.muted: dict[str, bool] = {
             "outdoor_mic": False,
             "outdoor_speaker": False,
             "headset": False,
             "indoor_mic": False,
+            "indoor_speaker": False,
+            "backup_headset": False,
+            "backup_indoor_mic": False,
         }
         self.mode: AudioMode = AudioMode.FULL_DUPLEX
         self.ptt_active: bool = False
@@ -157,6 +180,31 @@ class AudioController:
 
         return None
 
+    def node_exists(self, node_name: str) -> bool:
+        """
+        Whether a PipeWire node with this exact name currently exists - a
+        fresh pw-dump check every call, deliberately bypassing
+        _get_node_id's cache: that cache stores a "not found" result as a
+        permanent None and never re-checks it (it's keyed on a *found*
+        id's own staleness, not on absence), which is correct for the
+        volume/mute use case but wrong here - this is used to poll
+        whether a hot-pluggable device (the primary USB headset) has
+        reappeared, which needs an always-fresh answer.
+        """
+        if not node_name:
+            return False
+        try:
+            result = self._run_command(["pw-dump"], check=True)
+            nodes = json.loads(result.stdout)
+            return any(
+                n.get("type") == "PipeWire:Interface:Node"
+                and n.get("info", {}).get("props", {}).get("node.name") == node_name
+                for n in nodes
+            )
+        except Exception as e:
+            logger.warning(f"Failed to check if node {node_name} exists: {e}")
+            return False
+
     def refresh_node_ids(self) -> None:
         """Clear node ID cache and refresh."""
         self._node_ids.clear()
@@ -232,6 +280,29 @@ class AudioController:
             return True
         return False
 
+    def set_indoor_speaker_volume(self, volume: float) -> bool:
+        """Set the indoor notification speaker's volume (separate hardware
+        from the headset - see indoor_speaker_node)."""
+        if self._set_volume(self.indoor_speaker_node, volume):
+            self.volumes["indoor_speaker"] = volume
+            return True
+        return False
+
+    def set_backup_headset_volume(self, volume: float) -> bool:
+        """Set the BACKUP headset's ears volume - independent of the
+        primary headset's own volume."""
+        if self._set_volume(self.backup_headset_sink_node, volume):
+            self.volumes["backup_headset"] = volume
+            return True
+        return False
+
+    def set_backup_indoor_mic_volume(self, volume: float) -> bool:
+        """Set the BACKUP headset's mic volume."""
+        if self._set_volume(self.backup_headset_source_node, volume):
+            self.volumes["backup_indoor_mic"] = volume
+            return True
+        return False
+
     def set_volume(self, device: str, volume: float) -> bool:
         """Set volume for a named device."""
         volume = max(0.0, min(1.5, volume))  # Clamp to valid range
@@ -244,6 +315,12 @@ class AudioController:
             return self.set_headset_volume(volume)
         elif device == "indoor_mic":
             return self.set_indoor_mic_volume(volume)
+        elif device == "indoor_speaker":
+            return self.set_indoor_speaker_volume(volume)
+        elif device == "backup_headset":
+            return self.set_backup_headset_volume(volume)
+        elif device == "backup_indoor_mic":
+            return self.set_backup_indoor_mic_volume(volume)
         else:
             logger.warning(f"Unknown device: {device}")
             return False
@@ -260,6 +337,12 @@ class AudioController:
             success = self._set_mute(self.headset_sink_node, muted)
         elif device == "indoor_mic":
             success = self._set_mute(self.headset_source_node, muted)
+        elif device == "indoor_speaker":
+            success = self._set_mute(self.indoor_speaker_node, muted)
+        elif device == "backup_headset":
+            success = self._set_mute(self.backup_headset_sink_node, muted)
+        elif device == "backup_indoor_mic":
+            success = self._set_mute(self.backup_headset_source_node, muted)
         else:
             logger.warning(f"Unknown device: {device}")
             return False
@@ -355,8 +438,25 @@ class AudioController:
 
         return self._play_sound_fire_and_forget(sink, chime_path)
 
+    def play_notification(self, sound_path: Path) -> bool:
+        """
+        Play a car-arrival notification on the indoor notification speaker
+        (separate hardware from the headset - see indoor_speaker_node).
+        Called repeatedly while a car is present; see main.py's
+        on_car_arrived/on_car_left.
+        """
+        if not sound_path.exists():
+            logger.warning(f"Notification sound not found: {sound_path}")
+            return False
+
+        if not self.indoor_speaker_node:
+            logger.warning("No indoor_speaker configured for arrival notification")
+            return False
+
+        return self._play_sound_fire_and_forget(self.indoor_speaker_node, sound_path)
+
     def play_test_sound(self, device: str, sound_path: Path) -> bool:
-        """Play a test sound to a specific output device (outdoor_speaker or headset)."""
+        """Play a test sound to a specific output device."""
         if not sound_path.exists():
             logger.warning(f"Test sound file not found: {sound_path}")
             return False
@@ -365,6 +465,10 @@ class AudioController:
             sink = self.outdoor_speaker_node
         elif device == "headset":
             sink = self.headset_sink_node
+        elif device == "indoor_speaker":
+            sink = self.indoor_speaker_node
+        elif device == "backup_headset":
+            sink = self.backup_headset_sink_node
         else:
             logger.warning(f"Unknown output device: {device}")
             return False
@@ -476,6 +580,9 @@ def get_audio_controller() -> AudioController:
             outdoor_speaker_node=config.outdoor_speaker_node,
             headset_sink_node=config.headset_sink_node,
             headset_source_node=config.headset_source_node,
+            indoor_speaker_node=config.indoor_speaker_node,
+            backup_headset_sink_node=config.backup_headset_sink_node,
+            backup_headset_source_node=config.backup_headset_source_node,
             default_volumes=config.default_volumes,
         )
     return _audio
@@ -486,6 +593,9 @@ def init_audio_controller(
     outdoor_speaker_node: str,
     headset_sink_node: str,
     headset_source_node: str,
+    indoor_speaker_node: str = "",
+    backup_headset_sink_node: str = "",
+    backup_headset_source_node: str = "",
     default_volumes: Optional[dict[str, float]] = None,
 ) -> AudioController:
     """Initialize the global audio controller instance."""
@@ -495,6 +605,9 @@ def init_audio_controller(
         outdoor_speaker_node=outdoor_speaker_node,
         headset_sink_node=headset_sink_node,
         headset_source_node=headset_source_node,
+        indoor_speaker_node=indoor_speaker_node,
+        backup_headset_sink_node=backup_headset_sink_node,
+        backup_headset_source_node=backup_headset_source_node,
         default_volumes=default_volumes,
     )
     return _audio

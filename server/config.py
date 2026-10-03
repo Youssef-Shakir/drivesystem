@@ -131,11 +131,32 @@ class Config:
 
     @property
     def headset_sink_node(self) -> str:
+        """The PRIMARY staff headset's output (ears) - whichever device
+        actually carries live call audio. Can be any PipeWire sink; a
+        plain USB device needs nothing else configured, a Bluetooth one
+        also needs bluetooth_adapter set."""
         return self._data.get("audio", {}).get("headset_sink", "")
 
     @property
     def headset_source_node(self) -> str:
+        """The PRIMARY staff headset's input (mic). See headset_sink_node."""
         return self._data.get("audio", {}).get("headset_source", "")
+
+    @property
+    def backup_headset_sink_node(self) -> str:
+        """The BACKUP staff headset's output (ears) - runs live in
+        parallel with the primary at all times (see
+        pipewire/99-drivethru-aec.conf's Loopback 3), so staff can switch
+        to it if the primary ever has a problem. Empty ("") if there's no
+        backup headset configured - its loopbacks are simply skipped."""
+        return self._data.get("audio", {}).get("backup_headset_sink", "")
+
+    @property
+    def backup_headset_source_node(self) -> str:
+        """The BACKUP staff headset's input (mic) - muted by default at
+        startup (see main.py) so an idle backup doesn't add room noise to
+        what the customer hears. See backup_headset_sink_node."""
+        return self._data.get("audio", {}).get("backup_headset_source", "")
 
     @property
     def bluetooth_adapter(self) -> str:
@@ -152,18 +173,36 @@ class Config:
         return self._data.get("audio", {}).get("raw_outdoor_mic", "")
 
     @property
+    def indoor_speaker_node(self) -> str:
+        """The indoor notification speaker's PipeWire sink - separate
+        hardware from the Bluetooth headset (a small USB audio dongle
+        feeding a standalone speaker), used only for the car-arrival
+        notification so it reaches staff even without the headset on."""
+        return self._data.get("audio", {}).get("indoor_speaker", "")
+
+    @property
     def default_volumes(self) -> dict[str, float]:
         defaults = {
             "outdoor_mic": 1.0,
             "outdoor_speaker": 0.8,
             "headset": 1.0,
             "indoor_mic": 1.0,
+            "indoor_speaker": 1.0,
+            "backup_headset": 1.0,
+            "backup_indoor_mic": 1.0,
         }
-        # Merge rather than replace, so a config.yaml written before
-        # indoor_mic existed still gets a sane default for it instead of a
-        # missing key.
+        # Merge rather than replace, so a config.yaml written before any
+        # of these existed still gets a sane default for them instead of
+        # a missing key.
         defaults.update(self._data.get("audio", {}).get("default_volumes", {}))
         return defaults
+
+    @property
+    def notification_repeat_interval_sec(self) -> float:
+        """How often the indoor notification speaker repeats the
+        car-arrival chime while a car remains present - see
+        main.py's on_car_arrived/on_car_left."""
+        return self._data.get("notification", {}).get("repeat_interval_sec", 6.0)
 
     def set_default_volume(self, device: str, value: float) -> None:
         """
@@ -171,11 +210,14 @@ class Config:
         audio.default_volumes, so it's what gets re-applied on the next
         service restart or reboot instead of resetting to whatever
         config.yaml last had - editing the value in place so comments and
-        the other three volumes are left untouched. If the key doesn't
-        exist yet (a config.yaml from before this device existed), it's
-        appended under the default_volumes: block instead.
+        the other volumes are left untouched. If the key doesn't exist yet
+        (a config.yaml from before this device existed), it's appended
+        under the default_volumes: block instead.
         """
-        if device not in ("outdoor_mic", "outdoor_speaker", "headset", "indoor_mic"):
+        if device not in (
+            "outdoor_mic", "outdoor_speaker", "headset", "indoor_mic",
+            "indoor_speaker", "backup_headset", "backup_indoor_mic",
+        ):
             return
         text = self._config_path.read_text()
         pattern = re.compile(rf'^(\s*{re.escape(device)}:\s*)[0-9.]+(.*)$', re.MULTILINE)
@@ -280,6 +322,25 @@ class Config:
 
         text = _replace("headset_sink", sink, text)
         text = _replace("headset_source", source, text)
+        self._config_path.write_text(text)
+        self.reload()
+
+    def set_backup_headset_nodes(self, sink: str, source: str) -> None:
+        """Same as set_headset_nodes, for the BACKUP headset - used by
+        /api/bluetooth/connect, since the dashboard's Bluetooth pairing UI
+        manages the backup (Bluetooth) headset now that the primary is a
+        plain USB device with nothing to pair."""
+        text = self._config_path.read_text()
+
+        def _replace(field: str, value: str, text: str) -> str:
+            pattern = re.compile(rf'^(\s*{field}:\s*).*$', re.MULTILINE)
+            replacement = rf'\g<1>"{value}"'
+            if pattern.search(text):
+                return pattern.sub(replacement, text, count=1)
+            return text
+
+        text = _replace("backup_headset_sink", sink, text)
+        text = _replace("backup_headset_source", source, text)
         self._config_path.write_text(text)
         self.reload()
 

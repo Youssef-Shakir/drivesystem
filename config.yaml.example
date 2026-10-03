@@ -43,20 +43,38 @@ audio:
   # Behringer UMC202HD (horn speaker output with AEC)
   outdoor_speaker: "dt_aec_sink"
 
-  # Bluetooth headset sink (staff ears) - M890BT
-  headset_sink: "bluez_output.XX_XX_XX_XX_XX_XX.1"
+  # PRIMARY staff headset. A plain wired/USB-dongle headset is strongly
+  # recommended over Bluetooth here if you have the choice - it enumerates
+  # as a normal USB sound card (alsa_output.../alsa_input...), with no
+  # pairing or profile-switching, avoiding a whole category of
+  # reliability problems Bluetooth caused in this project (adapter-pinning
+  # footguns, bluetoothctl hanging the dashboard, profile-switch flapping).
+  # If you're using Bluetooth as primary anyway, this is a
+  # "bluez_output.XX_XX_XX_XX_XX_XX.1" / "bluez_input.XX_XX_XX_XX_XX_XX.0"
+  # style name instead - see bluetooth_adapter below, which is required
+  # as soon as any Bluetooth headset (primary or backup) is in use.
+  headset_sink: "alsa_output.CHANGE_ME"
+  headset_source: "alsa_input.CHANGE_ME"
 
-  # Bluetooth headset source (staff mic) - M890BT
-  headset_source: "bluez_input.XX_XX_XX_XX_XX_XX.0"
+  # BACKUP staff headset (optional) - a second headset staff can switch
+  # to if the primary ever has a problem. Its "ears" direction runs live
+  # in parallel with the primary at all times; its mic direction defaults
+  # to MUTED at startup so an idle backup doesn't add room noise to what
+  # the customer hears - unmute "Backup Headset Mic" from the dashboard
+  # to actually use it. Leave both as "" if you don't have a second
+  # headset - the backup loopbacks are simply skipped.
+  backup_headset_sink: ""
+  backup_headset_source: ""
 
   # Which Bluetooth controller to use, by its own MAC (find with
-  # `bluetoothctl list`) - NOT the headset's MAC above. Required as soon as
-  # more than one adapter is plugged in: BlueZ silently makes the most
+  # `bluetoothctl list`) - NOT a headset's MAC. Required as soon as more
+  # than one adapter is ever plugged in: BlueZ silently makes the most
   # recently added adapter its "default", permanently, even after it's
-  # powered back off - so without this, the headset can be fully paired
-  # and working and every reconnect attempt still fails with
+  # powered back off - so without this, a Bluetooth headset can be fully
+  # paired and working and every reconnect attempt still fails with
   # "Device ... not available" because it's silently targeting the wrong
-  # adapter. 74:E5:F9:40:E5:8D is this box's built-in adapter.
+  # adapter. Leave "" if you have no Bluetooth headset at all (primary or
+  # backup).
   bluetooth_adapter: "XX:XX:XX:XX:XX:XX"
 
   # Raw, pre-AEC/pre-filter outdoor mic hardware input - not part of the
@@ -65,6 +83,14 @@ audio:
   # filtered output.
   raw_outdoor_mic: "alsa_input.CHANGE_ME"
 
+  # Indoor notification speaker - separate USB audio dongle (small hub
+  # with a 3.5mm jack) feeding a standalone speaker, NOT the Bluetooth
+  # headset. Used only for the car-arrival notification (see
+  # notification: below) so staff hear it even without the headset on,
+  # without competing with customer-call audio. Leave empty ("") if you
+  # don't have one - the notification is simply skipped.
+  indoor_speaker: ""
+
   # Default volumes (0.0 - 1.5, where 1.0 = 100%) - tune these from the
   # dashboard once running; it writes the values you pick back here.
   default_volumes:
@@ -72,6 +98,9 @@ audio:
     outdoor_speaker: 0.8
     headset: 1.0      # staff's ears only (what plays into the headset)
     indoor_mic: 1.0    # staff's mic only (what the headset picks up from staff)
+    indoor_speaker: 1.0  # notification speaker - cheap USB dongles often ship quiet by default
+    backup_headset: 1.0      # backup headset's ears
+    backup_indoor_mic: 1.0    # backup headset's mic - muted by default at startup regardless (see main.py)
 
   # Audio mode: "full_duplex" or "ptt" (push-to-talk)
   default_mode: "full_duplex"
@@ -94,6 +123,13 @@ denoise:
   # 0.0-0.05 (the plugin's own max). Also live-tunable from the dashboard
   # (Settings > Mic Tuning Lab).
   post_filter_beta: 0.0
+
+notification:
+  # How often (seconds) the indoor notification speaker repeats the
+  # arrival chime while a car remains present - a single chime is easy
+  # to miss if staff are mid-task elsewhere. Stops the moment the car
+  # leaves, not after finishing the current interval.
+  repeat_interval_sec: 6.0
 
 recording:
   # Records two synchronized streams to recordings/raw/ and

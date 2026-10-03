@@ -6,6 +6,7 @@ FastAPI application providing REST API and dashboard for the intercom system.
 
 import asyncio
 import logging
+import threading
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -52,35 +53,63 @@ logger = logging.getLogger(__name__)
 # Global state
 presence_filter: PresenceFilter | None = None
 serial_listener: SerialListener | None = None
-headset_monitor_task: asyncio.Task | None = None
-headset_mac: str | None = None
+# PRIMARY headset: a plain USB device (see config.headset_sink_node) -
+# monitor_primary_headset just watches whether its PipeWire node exists,
+# no MAC/pairing concept involved.
+primary_headset_monitor_task: asyncio.Task | None = None
+# BACKUP headset: the Bluetooth one, demoted from primary because of
+# BlueZ's recurring reliability problems in this project - keeps the
+# full pairing/reconnect machinery, just no longer gates outdoor_speaker.
+backup_headset_monitor_task: asyncio.Task | None = None
+backup_headset_mac: str | None = None
+
+# Indoor notification speaker: repeats the arrival chime on its own thread
+# (not asyncio - on_car_arrived/on_car_left are called synchronously from
+# SerialListener's background thread, not the event loop, so there's no
+# running loop here to hand a coroutine to) for as long as a car remains
+# present. _notification_stop.wait() with a timeout doubles as both the
+# repeat-interval sleep and an immediately-responsive stop signal, instead
+# of a plain time.sleep() that would keep the indoor speaker beeping for
+# up to one more full interval after the car has already left.
+_notification_stop = threading.Event()
+_notification_thread: threading.Thread | None = None
+
+
+def _notification_loop(interval_sec: float) -> None:
+    """Runs on _notification_thread: replays the arrival chime on the
+    indoor notification speaker every interval_sec until on_car_left sets
+    _notification_stop. The first beep is played by on_car_arrived itself
+    before this thread even starts, so staff hear it immediately rather
+    than waiting out the first interval."""
+    config = get_config()
+    audio = get_audio_controller()
+    while not _notification_stop.wait(timeout=interval_sec):
+        audio.play_notification(config.chime_path)
 
 
 def on_car_arrived() -> None:
     """Handle car arrival event."""
+    global _notification_thread
     logger.info("Car arrived at drive-thru")
     db = get_database()
     db.log_arrival()
 
-    # Belt-and-suspenders on top of the monitor loop's mute: even if the
-    # mute hasn't caught up yet (it only checks every poll_interval), never
-    # even attempt to play the chime while the headset's audio path isn't
-    # actually ready - pw-play falls back to the default sink (the outdoor
-    # speaker) when its --target can't be resolved, which is exactly the
-    # "outdoor speaker acting like the indoor headset speaker" bug.
-    # is_audio_ready(), not just is_connected(): BlueZ can report the
-    # radio link connected before PipeWire has actually created the
-    # headset's nodes, and pw-play would still fail/fall back during that
-    # gap even though is_connected() alone says yes. A skipped arrival
-    # chime is a much smaller problem than a customer hearing it.
-    if headset_mac and not bluetooth_control.is_audio_ready(headset_mac):
-        logger.warning("Headset not ready - skipping arrival chime (would otherwise leak to outdoor speaker)")
-        return
-
-    # Play chime to headset
+    # Notify staff via the indoor notification speaker - separate hardware
+    # from the Bluetooth headset, so this doesn't depend on the headset
+    # being connected/ready and doesn't compete with customer-call audio.
+    # Repeats every notification_repeat_interval_sec until the car leaves
+    # (see on_car_left), not just once, since a single chime is easy to
+    # miss if staff are mid-task elsewhere.
     config = get_config()
     audio = get_audio_controller()
-    audio.play_chime(config.chime_path)
+    _notification_stop.clear()
+    audio.play_notification(config.chime_path)
+    _notification_thread = threading.Thread(
+        target=_notification_loop,
+        args=(config.notification_repeat_interval_sec,),
+        daemon=True,
+    )
+    _notification_thread.start()
 
 
 def on_car_left(service_duration_sec: float) -> None:
@@ -88,6 +117,13 @@ def on_car_left(service_duration_sec: float) -> None:
     logger.info(f"Car left drive-thru after {service_duration_sec:.1f}s")
     db = get_database()
     db.log_departure(service_duration_sec)
+
+    # Stop the repeating indoor-speaker notification started in
+    # on_car_arrived. .set() wakes the loop's wait() immediately rather
+    # than letting it run out its current interval first.
+    _notification_stop.set()
+    if _notification_thread is not None and _notification_thread.is_alive():
+        _notification_thread.join(timeout=2)
 
 
 def on_serial_event(event: str) -> None:
@@ -118,36 +154,86 @@ def on_connection_change(connected: bool) -> None:
         logger.warning("Sensor disconnected")
 
 
-async def monitor_headset_connection(headset_mac: str, poll_interval: float = 1.5) -> None:
+async def monitor_primary_headset(node_name: str, poll_interval: float = 2.0) -> None:
     """
     Background loop for the life of the server: keeps the outdoor speaker
-    muted whenever the Bluetooth headset isn't connected (otherwise sounds
-    meant for staff - the arrival chime, test tones - fall back to playing
-    out the outdoor speaker once the headset's PipeWire node disappears,
-    which is what was heard as the outdoor speaker "acting like the indoor
-    headset speaker"), and keeps retrying the connection continuously so the
-    headset reconnects on its own as soon as it's powered on / back in
-    range - like Windows does for a paired Bluetooth headset, rather than
-    only trying at startup.
+    muted whenever the PRIMARY headset's PipeWire node isn't present
+    (otherwise sounds meant for staff - the arrival chime, test tones -
+    fall back to playing out the outdoor speaker once the target node
+    doesn't exist, which is what was heard as the outdoor speaker "acting
+    like the indoor headset speaker" back when this was a Bluetooth
+    device), and unmutes it again the moment the node reappears - e.g.
+    the USB dongle gets unplugged and replugged.
 
-    Only acts on *transitions* in connection state, so it never fights a
-    manual mute/unmute the user made from the dashboard while the headset's
-    connection state hasn't actually changed.
+    Much simpler than the backup's monitor_backup_headset_connection:
+    a plain USB device has no pairing or profile-switching step, so
+    "the node exists" is the entire readiness check - no MAC, no
+    reconnect attempts, nothing to retry (if it's unplugged, no amount
+    of retrying from software plugs it back in).
 
-    Gates on bluetooth_control.is_audio_ready(), not just is_connected():
-    BlueZ can report the radio link "Connected: yes" for a noticeable
-    stretch before PipeWire's bluez5 backend has actually created the
-    Device/Nodes and settled on the headset-head-unit profile - during
-    that gap nothing meant for the headset can actually play. Gating the
-    unmute (and the dashboard's own "Connected" status, via device_info())
-    on is_audio_ready() instead means "connected" only ever means "audio
-    actually works", not just "radio link is up".
+    Only acts on *transitions* in presence, so it never fights a manual
+    mute/unmute made from the dashboard while presence hasn't changed.
+    """
+    audio = get_audio_controller()
+    last_present: Optional[bool] = None
+    while True:
+        try:
+            present = await asyncio.to_thread(audio.node_exists, node_name)
+
+            if present and last_present is not True:
+                audio.refresh_node_ids()
+                audio.set_mute("outdoor_speaker", False)
+                logger.info(f"Primary headset ({node_name}) present - outdoor speaker unmuted")
+            elif not present and last_present is not False:
+                audio.set_mute("outdoor_speaker", True)
+                logger.warning(f"Primary headset ({node_name}) not found - outdoor speaker muted")
+
+            last_present = present
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.error(f"Primary headset monitor loop error: {e}")
+
+        await asyncio.sleep(poll_interval)
+
+
+async def monitor_backup_headset_connection(headset_mac: str, poll_interval: float = 1.5) -> None:
+    """
+    Background loop for the life of the server: keeps retrying the
+    connection to the BACKUP (Bluetooth) headset continuously so it's
+    ready whenever staff switch to it - like Windows does for a paired
+    Bluetooth headset, rather than only trying at startup.
+
+    Unlike when this was the primary headset's monitor, connection state
+    here does NOT gate outdoor_speaker - that's monitor_primary_headset's
+    job now. This loop only maintains the backup's own connection and
+    HSP/HFP profile, and logs transitions for diagnosing "why isn't the
+    backup working" - it has no other side effects, so it never fights a
+    manual mute/unmute (e.g. staff unmuting backup_indoor_mic to actually
+    use it) the way gating a mute here would.
+
+    Gates logging on bluetooth_control.is_audio_ready(), not just
+    is_connected(): BlueZ can report the radio link "Connected: yes" for
+    a noticeable stretch before PipeWire's bluez5 backend has actually
+    created the Device/Nodes and settled on the headset-head-unit
+    profile - during that gap nothing meant for the headset can actually
+    play.
     """
     last_ready: Optional[bool] = None
     fail_count = 0
     last_fail_message = ""
     last_diagnostic_log = 0.0
     DIAGNOSTIC_LOG_INTERVAL_SEC = 20.0
+    # Applying "mic defaults to muted" at server-startup time only works
+    # if the backup happens to already be connected at that exact instant
+    # - set_mute() silently no-ops when the target PipeWire node doesn't
+    # exist yet (which it usually doesn't; the backup is often not
+    # connected the moment the service starts), so the default was
+    # getting lost. Apply it instead the first time this loop sees the
+    # backup actually become ready, whenever that happens to be - but
+    # only ever once per server run, so it never fights a later
+    # deliberate unmute from the dashboard across subsequent reconnects.
+    mic_default_applied = False
     while True:
         try:
             acl_connected = await asyncio.to_thread(bluetooth_control.is_connected, headset_mac)
@@ -164,21 +250,20 @@ async def monitor_headset_connection(headset_mac: str, poll_interval: float = 1.
             if ready and last_ready is not True:
                 audio = get_audio_controller()
                 audio.refresh_node_ids()
-                audio.set_mute("outdoor_speaker", False)
-                logger.info(f"Headset {headset_mac} connected - outdoor speaker unmuted")
+                logger.info(f"Backup headset {headset_mac} connected and ready")
                 fail_count = 0
-
+                if not mic_default_applied:
+                    audio.set_mute("backup_indoor_mic", True)
+                    mic_default_applied = True
             elif not ready and last_ready is not False:
-                audio = get_audio_controller()
-                audio.set_mute("outdoor_speaker", True)
-                logger.warning(f"Headset {headset_mac} not connected - outdoor speaker muted")
+                logger.warning(f"Backup headset {headset_mac} not ready")
 
             last_ready = ready
 
             if not acl_connected:
                 ok, message = await asyncio.to_thread(bluetooth_control.connect, headset_mac)
                 if ok:
-                    logger.info(f"Headset {headset_mac} auto-reconnected")
+                    logger.info(f"Backup headset {headset_mac} auto-reconnected")
                     fail_count = 0
                 else:
                     # Individual failures stay quiet (the state-transition
@@ -186,15 +271,15 @@ async def monitor_headset_connection(headset_mac: str, poll_interval: float = 1.
                     # need to spam a warning every poll_interval while it's
                     # simply off/out of range), but a long stretch with no
                     # visibility at all makes stretches like "took 3 minutes
-                    # to reconnect at boot, no idea why" impossible to
-                    # actually diagnose after the fact. Log a periodic
-                    # summary with the actual last failure reason instead.
+                    # to reconnect, no idea why" impossible to actually
+                    # diagnose after the fact. Log a periodic summary with
+                    # the actual last failure reason instead.
                     fail_count += 1
                     last_fail_message = message
                     now = asyncio.get_event_loop().time()
                     if now - last_diagnostic_log >= DIAGNOSTIC_LOG_INTERVAL_SEC:
                         logger.warning(
-                            f"Headset {headset_mac} still not connected after "
+                            f"Backup headset {headset_mac} still not connected after "
                             f"{fail_count} attempts - last error: {last_fail_message}"
                         )
                         last_diagnostic_log = now
@@ -205,14 +290,14 @@ async def monitor_headset_connection(headset_mac: str, poll_interval: float = 1.
                 now = asyncio.get_event_loop().time()
                 if now - last_diagnostic_log >= DIAGNOSTIC_LOG_INTERVAL_SEC:
                     logger.warning(
-                        f"Headset {headset_mac} radio-connected but audio path "
-                        "not ready yet (waiting on PipeWire/profile)"
+                        f"Backup headset {headset_mac} radio-connected but audio "
+                        "path not ready yet (waiting on PipeWire/profile)"
                     )
                     last_diagnostic_log = now
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            logger.error(f"Headset monitor loop error: {e}")
+            logger.error(f"Backup headset monitor loop error: {e}")
 
         await asyncio.sleep(poll_interval)
 
@@ -220,7 +305,8 @@ async def monitor_headset_connection(headset_mac: str, poll_interval: float = 1.
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application lifespan handler."""
-    global presence_filter, serial_listener, headset_monitor_task, headset_mac
+    global presence_filter, serial_listener
+    global primary_headset_monitor_task, backup_headset_monitor_task, backup_headset_mac
 
     logger.info("Starting drive-thru intercom server...")
 
@@ -238,6 +324,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         outdoor_speaker_node=config.outdoor_speaker_node,
         headset_sink_node=config.headset_sink_node,
         headset_source_node=config.headset_source_node,
+        indoor_speaker_node=config.indoor_speaker_node,
+        backup_headset_sink_node=config.backup_headset_sink_node,
+        backup_headset_source_node=config.backup_headset_source_node,
         default_volumes=config.default_volumes,
     )
     if config.default_audio_mode == "ptt":
@@ -252,62 +341,62 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     if audio.set_denoise_post_filter_beta(config.denoise_post_filter_beta):
         logger.info(f"Denoise post-filter beta set to {config.denoise_post_filter_beta}")
 
-    # Keep the outdoor speaker muted until the headset is confirmed
-    # connected. Without this, anything meant for staff (chime, test tones)
-    # falls back to the outdoor speaker while the headset's PipeWire node
-    # doesn't exist yet - heard as the outdoor speaker "acting like the
-    # indoor headset speaker". monitor_headset_connection() below unmutes
-    # it the moment the headset actually connects.
+    # Keep the outdoor speaker muted until the PRIMARY headset is
+    # confirmed present. Without this, anything meant for staff (chime,
+    # test tones) falls back to the outdoor speaker while the headset's
+    # PipeWire node doesn't exist yet - heard as the outdoor speaker
+    # "acting like the indoor headset speaker". monitor_primary_headset()
+    # below unmutes it the moment the node actually shows up.
     audio.set_mute("outdoor_speaker", True)
 
     # Pin every bluetoothctl call to a specific controller before touching
     # Bluetooth at all - see bluetooth_control.set_adapter's docstring for
-    # why this matters as soon as more than one adapter is present.
+    # why this matters as soon as more than one adapter is present. Still
+    # needed even with Bluetooth demoted to the backup headset.
     if config.bluetooth_adapter:
         bluetooth_control.set_adapter(config.bluetooth_adapter)
         logger.info(f"Bluetooth pinned to adapter {config.bluetooth_adapter}")
 
-    # Actively connect the configured headset at startup - BlueZ's own
-    # auto-reconnect for a trusted/paired device isn't reliable enough on
-    # its own (confirmed: doesn't consistently happen across restarts).
-    # A few retries since the headset may still be powering up / not yet
-    # in range at the exact moment the service starts.
-    headset_mac = bluetooth_control.mac_from_node_name(config.headset_sink_node)
-    headset_connected_at_start = False
-    if headset_mac:
-        for attempt in range(3):
-            connected, message = await asyncio.to_thread(bluetooth_control.connect, headset_mac)
-            if connected:
-                logger.info(f"Headset {headset_mac} connected at startup")
-                headset_connected_at_start = True
-                break
-            logger.warning(f"Headset connect attempt {attempt + 1}/3 failed: {message}")
-            if attempt < 2:
-                await asyncio.sleep(3)
-        # PipeWire defaults Bluetooth devices to A2DP-sink (no mic) - make
-        # sure it's actually in headset-head-unit (HSP/HFP) before we look
-        # up its nodes, whether or not the connect attempt above succeeded.
-        await asyncio.to_thread(bluetooth_control.force_headset_profile, headset_mac)
-
-        if headset_connected_at_start:
+    # --- Primary headset (plain USB device - no pairing, no profile
+    # switching, so "does the node exist" is the whole readiness check) ---
+    if config.headset_sink_node:
+        primary_present_at_start = await asyncio.to_thread(audio.node_exists, config.headset_sink_node)
+        if primary_present_at_start:
             audio.set_mute("outdoor_speaker", False)
+            logger.info(f"Primary headset ({config.headset_sink_node}) present at startup - outdoor speaker unmuted")
         else:
             logger.warning(
-                f"Headset {headset_mac} not connected at startup - "
-                "outdoor speaker stays muted until it connects"
+                f"Primary headset ({config.headset_sink_node}) not found at startup - "
+                "outdoor speaker stays muted until it's plugged in"
             )
-
-        # Keep trying to (re)connect for the life of the service - "like
-        # Windows", not just a few attempts at startup - and keep the
-        # outdoor speaker mute in sync with the live connection state.
-        headset_monitor_task = asyncio.create_task(monitor_headset_connection(headset_mac))
+        primary_headset_monitor_task = asyncio.create_task(monitor_primary_headset(config.headset_sink_node))
     else:
         logger.warning(
-            "Could not determine headset MAC from config - auto-connect "
-            "and outdoor-speaker muting are disabled; outdoor speaker "
-            "left unmuted"
+            "No primary headset configured (audio.headset_sink empty) - "
+            "outdoor speaker left unmuted"
         )
         audio.set_mute("outdoor_speaker", False)
+
+    # --- Backup headset (Bluetooth) - optional. Its mic defaults to
+    # muted regardless of connection outcome, so an idle backup doesn't
+    # add room noise to what the customer hears until staff deliberately
+    # unmute "Backup Headset Mic" to actually use it.
+    #
+    # Deliberately NOT awaiting any connect attempt here, unlike the old
+    # primary-headset startup code this replaced: that blocked the whole
+    # lifespan startup (so the dashboard couldn't come up at all) on up
+    # to 3 retries x bluetoothctl, and bluetoothctl hanging outright under
+    # a stressed bluetoothd - confirmed live, repeatedly, the same night
+    # this was written - made that an outright outage, not just a slow
+    # start. The backup is non-critical by design, so its very first
+    # connection attempt happens inside monitor_backup_headset_connection's
+    # own loop instead, fully in the background. ---
+    backup_headset_mac = bluetooth_control.mac_from_node_name(config.backup_headset_sink_node)
+    if backup_headset_mac:
+        audio.set_mute("backup_indoor_mic", True)
+        backup_headset_monitor_task = asyncio.create_task(monitor_backup_headset_connection(backup_headset_mac))
+    else:
+        logger.info("No backup headset configured (audio.backup_headset_sink empty) - skipping")
 
     # Start real-time level meters for the dashboard
     init_level_meter({
@@ -315,6 +404,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         "outdoor_speaker": config.outdoor_speaker_node,
         "headset": config.headset_sink_node,
         "indoor_mic": config.headset_source_node,
+        "indoor_speaker": config.indoor_speaker_node,
+        "backup_headset": config.backup_headset_sink_node,
+        "backup_indoor_mic": config.backup_headset_source_node,
     })
     logger.info("Level meters started")
 
@@ -374,12 +466,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # Shutdown
     logger.info("Shutting down...")
-    if headset_monitor_task:
-        headset_monitor_task.cancel()
-        try:
-            await headset_monitor_task
-        except asyncio.CancelledError:
-            pass
+    for task in (primary_headset_monitor_task, backup_headset_monitor_task):
+        if task:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
     if serial_listener:
         serial_listener.stop()
     get_level_meter().stop()
@@ -525,7 +618,7 @@ async def set_volume(update: VolumeUpdate):
     to config.yaml so it survives a service restart or reboot instead of
     resetting to the old baked-in default."""
     audio = get_audio_controller()
-    if update.device not in ("outdoor_mic", "outdoor_speaker", "headset", "indoor_mic"):
+    if update.device not in ("outdoor_mic", "outdoor_speaker", "headset", "indoor_mic", "indoor_speaker", "backup_headset", "backup_indoor_mic"):
         raise HTTPException(status_code=400, detail=f"Unknown device: {update.device}")
 
     success = audio.set_volume(update.device, update.volume)
@@ -540,7 +633,7 @@ async def set_volume(update: VolumeUpdate):
 async def set_mute(update: MuteUpdate):
     """Set mute state for a device."""
     audio = get_audio_controller()
-    if update.device not in ("outdoor_mic", "outdoor_speaker", "headset", "indoor_mic"):
+    if update.device not in ("outdoor_mic", "outdoor_speaker", "headset", "indoor_mic", "indoor_speaker", "backup_headset", "backup_indoor_mic"):
         raise HTTPException(status_code=400, detail=f"Unknown device: {update.device}")
 
     success = audio.set_mute(update.device, update.muted)
@@ -577,19 +670,24 @@ async def set_ptt(update: PTTUpdate):
 
 @app.post("/api/test-audio")
 async def test_audio(request: TestAudioRequest):
-    """Play a test chime to an output device (outdoor_speaker or headset)."""
-    if request.device not in ("outdoor_speaker", "headset"):
+    """Play a test chime to an output device."""
+    if request.device not in ("outdoor_speaker", "headset", "indoor_speaker", "backup_headset"):
         raise HTTPException(status_code=400, detail=f"Cannot test device: {request.device}")
-
-    if request.device == "headset" and headset_mac and not bluetooth_control.is_audio_ready(headset_mac):
-        # Same reasoning as on_car_arrived: don't even attempt it - pw-play
-        # falls back to the default sink (outdoor speaker) when the headset
-        # node doesn't exist yet, which can be true even while BlueZ
-        # reports the radio link connected (is_audio_ready() checks both).
-        raise HTTPException(status_code=409, detail="Headset not ready")
 
     config = get_config()
     audio = get_audio_controller()
+
+    if request.device == "headset" and config.headset_sink_node and not audio.node_exists(config.headset_sink_node):
+        # pw-play falls back to the default sink (outdoor speaker) when
+        # its --target doesn't exist, which is exactly the "outdoor
+        # speaker acting like the headset" bug - don't even attempt it.
+        raise HTTPException(status_code=409, detail="Primary headset not found - is it plugged in?")
+
+    if request.device == "backup_headset" and backup_headset_mac and not bluetooth_control.is_audio_ready(backup_headset_mac):
+        # Same reasoning, for the Bluetooth backup: BlueZ can report the
+        # radio link connected before PipeWire's node actually exists.
+        raise HTTPException(status_code=409, detail="Backup headset not ready")
+
     success = audio.play_test_sound(request.device, config.chime_path)
     if not success:
         raise HTTPException(status_code=500, detail="Failed to play test sound - check server logs")
@@ -608,6 +706,9 @@ async def refresh_audio():
         "outdoor_speaker": audio.outdoor_speaker_node,
         "headset": audio.headset_sink_node,
         "indoor_mic": audio.headset_source_node,
+        "indoor_speaker": audio.indoor_speaker_node,
+        "backup_headset": audio.backup_headset_sink_node,
+        "backup_indoor_mic": audio.backup_headset_source_node,
     })
     return {"status": "ok"}
 
@@ -671,6 +772,9 @@ async def get_settings():
             "outdoor_speaker": audio.outdoor_speaker_node,
             "headset_sink": audio.headset_sink_node,
             "headset_source": audio.headset_source_node,
+            "indoor_speaker": audio.indoor_speaker_node,
+            "backup_headset_sink": audio.backup_headset_sink_node,
+            "backup_headset_source": audio.backup_headset_source_node,
         }
     }
 
@@ -1037,8 +1141,12 @@ async def bluetooth_devices():
 async def bluetooth_connect(request: BluetoothMacRequest):
     """
     Pair (if needed), trust, and connect a Bluetooth headset, then set it
-    as the active headset for the intercom.
+    as the BACKUP headset for the intercom - the primary is a plain USB
+    device with no Bluetooth pairing involved at all, so anything managed
+    through this Bluetooth-specific endpoint is, by definition, the
+    backup.
     """
+    global backup_headset_mac
     mac = request.mac
     if not bluetooth_control.is_valid_mac(mac):
         raise HTTPException(status_code=400, detail="Invalid MAC address")
@@ -1064,23 +1172,27 @@ async def bluetooth_connect(request: BluetoothMacRequest):
         }
 
     config = get_config()
-    config.set_headset_nodes(sink or config.headset_sink_node, source or config.headset_source_node)
+    config.set_backup_headset_nodes(sink or config.backup_headset_sink_node, source or config.backup_headset_source_node)
 
     audio = get_audio_controller()
-    audio.headset_sink_node = config.headset_sink_node
-    audio.headset_source_node = config.headset_source_node
+    audio.backup_headset_sink_node = config.backup_headset_sink_node
+    audio.backup_headset_source_node = config.backup_headset_source_node
     audio.refresh_node_ids()
-    audio.set_headset_volume(audio.volumes.get("headset", 1.0))
-    audio.set_indoor_mic_volume(audio.volumes.get("indoor_mic", 1.0))
+    audio.set_backup_headset_volume(audio.volumes.get("backup_headset", 1.0))
+    # Mic stays muted - matches the startup default (see lifespan): an
+    # idle backup shouldn't add room noise until staff actually unmutes
+    # it to use this headset.
+    audio.set_mute("backup_indoor_mic", True)
     get_level_meter().update_targets({
-        "headset": audio.headset_sink_node,
-        "indoor_mic": audio.headset_source_node,
+        "backup_headset": audio.backup_headset_sink_node,
+        "backup_indoor_mic": audio.backup_headset_source_node,
     })
+    backup_headset_mac = mac
 
     return {
         "status": "connected",
-        "headset_sink": sink,
-        "headset_source": source,
+        "backup_headset_sink": sink,
+        "backup_headset_source": source,
     }
 
 
