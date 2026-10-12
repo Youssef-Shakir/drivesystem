@@ -180,7 +180,7 @@ class AudioController:
 
         return None
 
-    def node_exists(self, node_name: str) -> bool:
+    def node_exists(self, node_name: str, retries: int = 3) -> bool:
         """
         Whether a PipeWire node with this exact name currently exists - a
         fresh pw-dump check every call, deliberately bypassing
@@ -190,20 +190,40 @@ class AudioController:
         volume/mute use case but wrong here - this is used to poll
         whether a hot-pluggable device (the primary USB headset) has
         reappeared, which needs an always-fresh answer.
+
+        Retries on a JSON parse failure rather than reporting "not found"
+        on the first bad read - pw-dump can return a truncated/doubled
+        snapshot under load (confirmed live: this exact method reported
+        the primary headset missing - and monitor_primary_headset muted
+        the outdoor speaker on the strength of that - during a real car
+        arrival, purely because of one bad pw-dump read, while the node
+        was actually present the whole time). _get_node_id already
+        retries for the same reason; this didn't, and that gap is
+        exactly what let a transient parse hiccup turn into muting live
+        customer-facing audio.
         """
         if not node_name:
             return False
-        try:
-            result = self._run_command(["pw-dump"], check=True)
-            nodes = json.loads(result.stdout)
-            return any(
-                n.get("type") == "PipeWire:Interface:Node"
-                and n.get("info", {}).get("props", {}).get("node.name") == node_name
-                for n in nodes
-            )
-        except Exception as e:
-            logger.warning(f"Failed to check if node {node_name} exists: {e}")
-            return False
+        for attempt in range(retries):
+            try:
+                result = self._run_command(["pw-dump"], check=True)
+                nodes = json.loads(result.stdout)
+                return any(
+                    n.get("type") == "PipeWire:Interface:Node"
+                    and n.get("info", {}).get("props", {}).get("node.name") == node_name
+                    for n in nodes
+                )
+            except json.JSONDecodeError as e:
+                if attempt + 1 < retries:
+                    logger.warning(f"pw-dump returned malformed JSON checking {node_name} (attempt {attempt + 1}/{retries}): {e}")
+                    time.sleep(0.5)
+                    continue
+                logger.error(f"Failed to check if node {node_name} exists: {e}")
+                return False
+            except Exception as e:
+                logger.warning(f"Failed to check if node {node_name} exists: {e}")
+                return False
+        return False
 
     def refresh_node_ids(self) -> None:
         """Clear node ID cache and refresh."""

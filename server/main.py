@@ -75,15 +75,18 @@ _notification_stop = threading.Event()
 _notification_thread: threading.Thread | None = None
 
 
-def _notification_loop(interval_sec: float) -> None:
+def _notification_loop() -> None:
     """Runs on _notification_thread: replays the arrival chime on the
-    indoor notification speaker every interval_sec until on_car_left sets
-    _notification_stop. The first beep is played by on_car_arrived itself
-    before this thread even starts, so staff hear it immediately rather
-    than waiting out the first interval."""
+    indoor notification speaker until on_car_left sets _notification_stop.
+    The first beep is played by on_car_arrived itself before this thread
+    even starts, so staff hear it immediately rather than waiting out the
+    first interval. Re-reads config on every iteration (rather than taking
+    the interval as a fixed argument) so a live interval/chime change takes
+    effect on the very next beep, even mid-visit, instead of only applying
+    to the next car."""
     config = get_config()
     audio = get_audio_controller()
-    while not _notification_stop.wait(timeout=interval_sec):
+    while not _notification_stop.wait(timeout=config.notification_repeat_interval_sec):
         audio.play_notification(config.chime_path)
 
 
@@ -106,7 +109,6 @@ def on_car_arrived() -> None:
     audio.play_notification(config.chime_path)
     _notification_thread = threading.Thread(
         target=_notification_loop,
-        args=(config.notification_repeat_interval_sec,),
         daemon=True,
     )
     _notification_thread.start()
