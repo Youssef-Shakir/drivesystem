@@ -5,7 +5,6 @@ Handles auto-reconnect and heartbeat timeout detection.
 """
 
 import logging
-import re
 import threading
 import time
 from datetime import datetime
@@ -14,13 +13,6 @@ from typing import Callable, Optional
 import serial
 
 logger = logging.getLogger(__name__)
-
-# Some sensor nodes (e.g. the ESP32 firmware in esp32/sensor_node) do their
-# own arrival/departure filtering onboard and send CAR_ARRIVED/CAR_LEFT plus
-# "HB <dist_cm>" heartbeats. Others are a bare ultrasonic distance module
-# that just streams a plain number every reading, e.g. "24.6\r\n" - no
-# framing, no events. This matches either an int or a decimal.
-_RAW_DISTANCE_RE = re.compile(r"^-?\d+(\.\d+)?$")
 
 
 class SerialListener:
@@ -160,27 +152,6 @@ class SerialListener:
             return
 
         logger.debug(f"Serial rx: {line}")
-
-        # A bare number - a distance-only sensor with no onboard event
-        # framing (see _RAW_DISTANCE_RE above). Treat it exactly like a
-        # heartbeat: update distance/last-seen and fire on_heartbeat, but
-        # there's no CAR_ARRIVED/CAR_LEFT/HB text to hand to on_event here -
-        # the presence filter derives arrival/departure from the distance
-        # itself (see PresenceFilter.process_distance).
-        if _RAW_DISTANCE_RE.match(line):
-            with self._lock:
-                self._last_heartbeat = datetime.now()
-                try:
-                    self._last_distance = round(float(line))
-                except ValueError:
-                    pass
-
-            if self.on_heartbeat:
-                try:
-                    self.on_heartbeat(self._last_distance)
-                except Exception as e:
-                    logger.error(f"Heartbeat callback error: {e}")
-            return
 
         # Update heartbeat timestamp
         if line.startswith("HB "):

@@ -1,7 +1,6 @@
 """Configuration loader for the drive-thru intercom system."""
 
 import os
-import re
 from pathlib import Path
 from typing import Any
 
@@ -43,12 +42,8 @@ class Config:
 
     # Sensor settings
     @property
-    def detect_min_cm(self) -> int:
-        return self._data.get("sensor", {}).get("detect_min_cm", 50)
-
-    @property
-    def detect_max_cm(self) -> int:
-        return self._data.get("sensor", {}).get("detect_max_cm", 100)
+    def detect_threshold_cm(self) -> int:
+        return self._data.get("sensor", {}).get("detect_threshold_cm", 150)
 
     @property
     def arrival_hold_sec(self) -> float:
@@ -57,36 +52,6 @@ class Config:
     @property
     def departure_hold_sec(self) -> float:
         return self._data.get("sensor", {}).get("departure_hold_sec", 3.0)
-
-    @property
-    def steady_sec(self) -> float:
-        return self._data.get("sensor", {}).get("steady_sec", 1.0)
-
-    def set_sensor_settings(
-        self,
-        detect_min_cm: int,
-        detect_max_cm: int,
-        arrival_hold_sec: float,
-        departure_hold_sec: float,
-        steady_sec: float,
-    ) -> None:
-        """Persist the car-detection band/hysteresis tuning to
-        config.yaml, editing the lines in place so comments/formatting are
-        preserved."""
-        text = self._config_path.read_text()
-
-        def _replace(field: str, value: float, text: str) -> str:
-            pattern = re.compile(rf'^(\s*{field}:\s*).*$', re.MULTILINE)
-            replacement = rf'\g<1>{value}'
-            return pattern.sub(replacement, text, count=1) if pattern.search(text) else text
-
-        text = _replace("detect_min_cm", detect_min_cm, text)
-        text = _replace("detect_max_cm", detect_max_cm, text)
-        text = _replace("arrival_hold_sec", arrival_hold_sec, text)
-        text = _replace("departure_hold_sec", departure_hold_sec, text)
-        text = _replace("steady_sec", steady_sec, text)
-        self._config_path.write_text(text)
-        self.reload()
 
     # Audio settings
     @property
@@ -125,35 +90,6 @@ class Config:
             path = Path(__file__).parent.parent / path
         return Path(path)
 
-    def set_chime_path(self, relative_path: str) -> None:
-        """Persist which chime sound plays on car arrival (a preset or the
-        uploaded custom.wav) to config.yaml, editing the line in place."""
-        text = self._config_path.read_text()
-        pattern = re.compile(r'^(\s*chime_path:\s*).*$', re.MULTILINE)
-        replacement = rf'\g<1>"{relative_path}"'
-        if pattern.search(text):
-            text = pattern.sub(replacement, text, count=1)
-        else:
-            text += f'\naudio:\n  chime_path: "{relative_path}"\n'
-        self._config_path.write_text(text)
-        self.reload()
-
-    # Denoise (DeepFilterNet) settings
-    @property
-    def denoise_attenuation_limit_db(self) -> float:
-        return self._data.get("denoise", {}).get("attenuation_limit_db", 40.0)
-
-    def set_denoise_attenuation_limit_db(self, value: float) -> None:
-        """Persist the DeepFilterNet attenuation-limit tuning to config.yaml,
-        editing the line in place so comments/formatting are preserved."""
-        text = self._config_path.read_text()
-        pattern = re.compile(r'^(\s*attenuation_limit_db:\s*).*$', re.MULTILINE)
-        replacement = rf'\g<1>{value}'
-        if pattern.search(text):
-            text = pattern.sub(replacement, text, count=1)
-        self._config_path.write_text(text)
-        self.reload()
-
     # Server settings
     @property
     def server_host(self) -> str:
@@ -162,27 +98,6 @@ class Config:
     @property
     def server_port(self) -> int:
         return self._data.get("server", {}).get("port", 8080)
-
-    def set_headset_nodes(self, sink: str, source: str) -> None:
-        """
-        Persist the headset sink/source node names to config.yaml, editing
-        the two lines in place so comments and formatting are preserved,
-        then reload the in-memory config.
-        """
-        text = self._config_path.read_text()
-
-        def _replace(field: str, value: str, text: str) -> str:
-            pattern = re.compile(rf'^(\s*{field}:\s*).*$', re.MULTILINE)
-            replacement = rf'\g<1>"{value}"'
-            if pattern.search(text):
-                return pattern.sub(replacement, text, count=1)
-            # Field missing entirely - append under the audio section
-            return text
-
-        text = _replace("headset_sink", sink, text)
-        text = _replace("headset_source", source, text)
-        self._config_path.write_text(text)
-        self.reload()
 
     # Database settings
     @property

@@ -25,10 +25,11 @@ Wants=pipewire.service wireplumber.service
 Type=simple
 
 # Set working directory to project root
-WorkingDirectory=/home/steve/drivesystem
+# REPLACE with your actual installation path
+WorkingDirectory=/home/drivethru/drivesystem
 
 # Run the server
-ExecStart=/home/steve/drivesystem/.venv/bin/python -m uvicorn server.main:app --host 0.0.0.0 --port 8080
+ExecStart=/home/drivethru/drivesystem/.venv/bin/python -m uvicorn server.main:app --host 0.0.0.0 --port 8080
 
 # Always restart on failure
 Restart=always

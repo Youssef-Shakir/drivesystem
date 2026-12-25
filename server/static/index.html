@@ -3,23 +3,21 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>Drive-Thru Intercom System - Yousif Shakir</title>
+    <title>Drive-Thru Intercom</title>
     <style>
         :root {
-            /* Windows XP Luna palette - matched to gui/theme.py so the web
-               dashboard and the desktop GUI look like the same product. */
-            --bg-primary: #ECE9D8;
-            --bg-secondary: #D4D0C8;
-            --bg-card: #FFFFFF;
-            --bg-hover: #E8E8FF;
-            --accent: #CC0000;
-            --accent-green: #3C9A36;
-            --accent-yellow: #FFCC00;
-            --accent-blue: #0054E3;
-            --text-primary: #000000;
-            --text-secondary: #4A4A4A;
-            --border: #808080;
-            --border-radius: 0px;
+            --bg-primary: #0d1117;
+            --bg-secondary: #161b22;
+            --bg-card: #21262d;
+            --bg-hover: #30363d;
+            --accent: #e94560;
+            --accent-green: #3fb950;
+            --accent-yellow: #d29922;
+            --accent-blue: #58a6ff;
+            --text-primary: #f0f6fc;
+            --text-secondary: #8b949e;
+            --border: #30363d;
+            --border-radius: 12px;
         }
 
         * {
@@ -29,7 +27,7 @@
         }
 
         body {
-            font-family: "Tahoma", "Segoe UI", Verdana, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
             background: var(--bg-primary);
             color: var(--text-primary);
             min-height: 100vh;
@@ -42,26 +40,11 @@
             justify-content: space-between;
             align-items: center;
             margin-bottom: 20px;
-            background: linear-gradient(180deg, #0058EE 0%, #3A6EA5 8%, #0054E3 50%, #003399 92%, #002266 100%);
-            color: #fff;
-            padding: 10px 14px;
-            border-radius: 8px 8px 3px 3px;
-            border: 1px solid #002266;
         }
 
         .header h1 {
-            font-size: 1.15rem;
-            font-weight: 700;
-            font-family: "Trebuchet MS", "Tahoma", sans-serif;
-            text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.4);
-        }
-
-        .header-credit {
-            display: block;
-            font-size: 0.65rem;
-            font-weight: 400;
-            opacity: 0.85;
-            text-shadow: none;
+            font-size: 1.25rem;
+            font-weight: 600;
         }
 
         .header-actions {
@@ -70,37 +53,28 @@
         }
 
         .icon-btn {
-            background: linear-gradient(180deg, #FFFFFF 0%, #F0F0F0 40%, #E0E0E0 50%, #C8C8C8 100%);
-            border: 2px outset #D4D0C8;
-            border-radius: 3px;
-            padding: 7px 12px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 12px;
             color: var(--text-primary);
             cursor: pointer;
-            font-size: 0.9rem;
-            font-family: inherit;
-            transition: none;
+            font-size: 1rem;
+            transition: all 0.2s;
         }
 
         .icon-btn:hover {
-            background: linear-gradient(180deg, #FFFFFF 0%, #E8E8FF 40%, #D8D8F0 50%, #C0C0E0 100%);
-            border-color: #8080C0;
-        }
-
-        .icon-btn:active {
-            background: linear-gradient(180deg, #C8C8C8 0%, #E0E0E0 50%, #F0F0F0 100%);
-            border-style: inset;
+            background: var(--bg-hover);
         }
 
         .icon-btn.active {
-            background: linear-gradient(180deg, #6699FF 0%, #3366DD 40%, #0054E3 50%, #003399 100%);
-            border-color: #3366DD;
-            color: #fff;
-            font-weight: bold;
+            background: var(--accent);
+            border-color: var(--accent);
         }
 
         .card {
             background: var(--bg-card);
-            border: 2px groove var(--border);
+            border: 1px solid var(--border);
             border-radius: var(--border-radius);
             padding: 16px;
             margin-bottom: 16px;
@@ -115,24 +89,23 @@
 
         .card-title {
             font-size: 0.75rem;
-            color: var(--xp-blue-dark, #0A246A);
+            color: var(--text-secondary);
             text-transform: uppercase;
             letter-spacing: 1px;
-            font-weight: 700;
+            font-weight: 600;
         }
 
         .badge {
             font-size: 0.625rem;
-            padding: 3px 9px;
-            border-radius: 2px;
+            padding: 2px 8px;
+            border-radius: 12px;
             text-transform: uppercase;
-            font-weight: 700;
-            border: 1px outset;
+            font-weight: 600;
         }
 
-        .badge.online { background: linear-gradient(180deg, #00CC00, #009900); border-color: #009900; color: #fff; }
-        .badge.offline { background: linear-gradient(180deg, #FF6666, #CC0000); border-color: #990000; color: #fff; }
-        .badge.unknown { background: linear-gradient(180deg, #FFCC00, #CC9900); border-color: #CC9900; color: #000; }
+        .badge.online { background: var(--accent-green); color: #000; }
+        .badge.offline { background: var(--accent); color: #fff; }
+        .badge.unknown { background: var(--text-secondary); color: #000; }
 
         /* Lane Status */
         .lane-status {
@@ -160,7 +133,7 @@
         .lane-indicator.car-present {
             background: linear-gradient(135deg, var(--accent) 0%, #ff6b6b 100%);
             border: none;
-            box-shadow: 0 0 30px rgba(204, 0, 0, 0.4);
+            box-shadow: 0 0 30px rgba(233, 69, 96, 0.4);
             animation: pulse 2s infinite;
         }
 
@@ -193,7 +166,7 @@
             text-align: center;
             padding: 16px 8px;
             background: var(--bg-secondary);
-            border-radius: 3px;
+            border-radius: 8px;
         }
 
         .stat-value {
@@ -229,45 +202,11 @@
             color: var(--text-secondary);
         }
 
-        .vad-tuning {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 14px;
-            margin-top: 4px;
-            padding-top: 12px;
-            border-top: 1px solid var(--border);
-        }
-
-        .vad-tuning-field {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            font-size: 0.75rem;
-            color: var(--text-secondary);
-        }
-
-        .vad-tuning-field input {
-            width: 64px;
-            background: var(--bg-card);
-            border: 1px solid var(--border);
-            border-radius: 2px;
-            color: var(--text-primary);
-            padding: 4px 6px;
-            font-size: 0.75rem;
-        }
-
-        .vad-tuning-hint {
-            font-size: 0.65rem;
-            color: var(--text-secondary);
-            opacity: 0.75;
-        }
-
         .meter-container {
             flex: 1;
             height: 24px;
             background: var(--bg-secondary);
-            border-radius: 2px;
+            border-radius: 4px;
             overflow: hidden;
             position: relative;
         }
@@ -275,7 +214,7 @@
         .meter-bar {
             height: 100%;
             background: linear-gradient(90deg, var(--accent-green) 0%, var(--accent-yellow) 70%, var(--accent) 90%);
-            border-radius: 2px;
+            border-radius: 4px;
             transition: width 0.1s ease;
             position: relative;
         }
@@ -355,28 +294,27 @@
         .volume-slider {
             width: 100%;
             height: 8px;
-            border-radius: 3px;
-            background: linear-gradient(180deg, #808080 0%, #C0C0C0 30%, #FFFFFF 100%);
-            border: 1px inset var(--border);
+            border-radius: 4px;
+            background: var(--bg-secondary);
             outline: none;
             -webkit-appearance: none;
         }
 
         .volume-slider::-webkit-slider-thumb {
             -webkit-appearance: none;
-            width: 18px;
+            width: 20px;
             height: 20px;
-            border-radius: 3px;
-            background: linear-gradient(180deg, #FFFFFF 0%, #F0F0F0 40%, #E0E0E0 50%, #C8C8C8 100%);
-            border: 2px outset #D4D0C8;
+            border-radius: 50%;
+            background: var(--accent-blue);
             cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
         }
 
         /* Mode Toggle */
         .mode-toggle {
             display: flex;
             background: var(--bg-secondary);
-            border-radius: 3px;
+            border-radius: 8px;
             padding: 4px;
         }
 
@@ -388,16 +326,14 @@
             color: var(--text-secondary);
             font-size: 0.875rem;
             font-weight: 500;
-            border-radius: 2px;
+            border-radius: 6px;
             cursor: pointer;
             transition: all 0.2s;
         }
 
         .mode-btn.active {
-            background: linear-gradient(180deg, #6699FF 0%, #3366DD 40%, #0054E3 50%, #003399 100%);
-            border-color: #3366DD;
-            color: #fff;
-            font-weight: bold;
+            background: var(--accent-blue);
+            color: var(--text-primary);
         }
 
         /* Settings Panel */
@@ -427,8 +363,6 @@
             max-width: 400px;
             height: 100%;
             background: var(--bg-primary);
-            border-left: 2px solid var(--border);
-            box-shadow: -4px 0 12px rgba(0, 0, 0, 0.3);
             z-index: 101;
             transition: right 0.3s ease;
             overflow-y: auto;
@@ -476,7 +410,7 @@
         .device-item {
             background: var(--bg-card);
             border: 1px solid var(--border);
-            border-radius: 3px;
+            border-radius: 8px;
             padding: 12px;
             margin-bottom: 8px;
         }
@@ -519,7 +453,7 @@
         .distance-chart {
             height: 60px;
             background: var(--bg-secondary);
-            border-radius: 3px;
+            border-radius: 8px;
             padding: 8px;
             margin-top: 12px;
             position: relative;
@@ -573,15 +507,15 @@
         }
 
         .ptt-button.inactive {
-            background: linear-gradient(180deg, #FFFFFF 0%, #F0F0F0 40%, #E0E0E0 50%, #C8C8C8 100%);
+            background: var(--bg-card);
             color: var(--text-primary);
-            border: 2px outset #D4D0C8;
+            border: 2px solid var(--accent-blue);
         }
 
         .ptt-button.active {
-            background: linear-gradient(180deg, #FF6666 0%, #DD3333 40%, #CC0000 50%, #990000 100%);
-            color: #fff;
-            border: 2px inset #CC0000;
+            background: var(--accent);
+            color: var(--text-primary);
+            border: 2px solid var(--accent);
             transform: scale(0.98);
         }
 
@@ -596,31 +530,27 @@
         .tabs {
             display: flex;
             background: var(--bg-secondary);
-            border: 1px solid var(--border);
-            border-radius: 3px;
-            padding: 3px;
+            border-radius: 8px;
+            padding: 4px;
             margin-bottom: 16px;
         }
 
         .tab-btn {
             flex: 1;
-            padding: 9px;
-            border: 1px solid transparent;
+            padding: 10px;
+            border: none;
             background: transparent;
             color: var(--text-secondary);
             font-size: 0.8rem;
             font-weight: 500;
-            font-family: inherit;
-            border-radius: 2px;
+            border-radius: 6px;
             cursor: pointer;
-            transition: none;
+            transition: all 0.2s;
         }
 
         .tab-btn.active {
-            background: linear-gradient(180deg, #FFFFFF 0%, #FFFFFF 100%);
-            border: 1px outset #D4D0C8;
+            background: var(--bg-card);
             color: var(--text-primary);
-            font-weight: 700;
         }
 
         .tab-content {
@@ -649,7 +579,7 @@
             color: white;
             padding: 10px 16px;
             text-align: center;
-            border-radius: 3px;
+            border-radius: 8px;
             margin-bottom: 16px;
             font-size: 0.875rem;
             display: none;
@@ -675,7 +605,7 @@
 
         .flow-section {
             background: var(--bg-secondary);
-            border-radius: 3px;
+            border-radius: 8px;
             padding: 12px;
         }
 
@@ -700,28 +630,28 @@
             flex-shrink: 0;
             text-align: center;
             padding: 8px;
-            border-radius: 3px;
+            border-radius: 8px;
             min-width: 70px;
             border: 2px solid var(--border);
         }
 
         .flow-node.source {
-            background: rgba(60, 154, 54, 0.15);
+            background: rgba(63, 185, 80, 0.15);
             border-color: var(--accent-green);
         }
 
         .flow-node.sink {
-            background: rgba(204, 0, 0, 0.15);
+            background: rgba(233, 69, 96, 0.15);
             border-color: var(--accent);
         }
 
         .flow-node.filter {
-            background: rgba(255, 204, 0, 0.15);
+            background: rgba(210, 153, 34, 0.15);
             border-color: var(--accent-yellow);
         }
 
         .flow-node.virtual {
-            background: rgba(0, 84, 227, 0.15);
+            background: rgba(88, 166, 255, 0.15);
             border-color: var(--accent-blue);
         }
 
@@ -787,7 +717,7 @@
             gap: 10px;
             padding: 8px;
             background: var(--bg-secondary);
-            border-radius: 2px;
+            border-radius: 6px;
             border-left: 3px solid var(--text-secondary);
         }
 
@@ -827,14 +757,14 @@
         .pw-node-class {
             font-size: 0.6rem;
             padding: 2px 6px;
-            border-radius: 2px;
+            border-radius: 4px;
             background: var(--bg-card);
         }
 
         /* Filter Controls */
         .filter-control {
             background: var(--bg-secondary);
-            border-radius: 3px;
+            border-radius: 8px;
             padding: 12px;
             margin-bottom: 12px;
         }
@@ -875,7 +805,7 @@
             right: 0;
             bottom: 0;
             background: var(--bg-hover);
-            border-radius: 3px;
+            border-radius: 20px;
             transition: 0.2s;
         }
 
@@ -962,7 +892,7 @@
             gap: 10px;
             padding: 12px;
             background: var(--accent-blue);
-            border-radius: 3px;
+            border-radius: 8px;
             margin-top: 12px;
             font-size: 0.85rem;
         }
@@ -980,6 +910,44 @@
             to { transform: rotate(360deg); }
         }
 
+        /* Simulation Buttons */
+        .sim-btn {
+            flex: 1;
+            padding: 14px 16px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .sim-btn.arrive {
+            background: var(--accent-green);
+            color: #000;
+        }
+
+        .sim-btn.arrive:hover {
+            background: #2ea043;
+        }
+
+        .sim-btn.arrive:active {
+            transform: scale(0.97);
+        }
+
+        .sim-btn.leave {
+            background: var(--accent-blue);
+            color: #fff;
+        }
+
+        .sim-btn.leave:hover {
+            background: #4393e6;
+        }
+
+        .sim-btn.leave:active {
+            transform: scale(0.97);
+        }
+
         /* Responsive */
         @media (max-width: 380px) {
             .stats-grid {
@@ -993,7 +961,7 @@
 </head>
 <body>
     <div class="header">
-        <h1>Drive-Thru<span class="header-credit">by Yousif Shakir - www.donialink.com</span></h1>
+        <h1>Drive-Thru</h1>
         <div class="header-actions">
             <button class="icon-btn" onclick="toggleSettings()" title="Settings">&#9881;</button>
         </div>
@@ -1010,47 +978,17 @@
         </div>
         <div id="lane-text" class="lane-text">Lane Empty</div>
         <div id="waiting-time" class="waiting-time"></div>
-        <button class="icon-btn" style="margin-top: 10px; padding: 5px 14px; font-size: 0.75rem;" onclick="resetSensor()" title="If the sensor gets stuck showing a car present, use this to clear it back to empty">
-            🔄 Reset (Mark Departed)
-        </button>
-        <div id="sensor-reset-status" style="font-size: 0.7rem; color: var(--text-secondary); min-height: 1em; margin-top: 4px;"></div>
     </div>
 
     <!-- Sensor Card with Distance Chart -->
     <div class="card">
         <div class="card-header">
             <span class="card-title">Sensor</span>
-            <span id="sensor-stable-badge" class="badge unknown" style="margin-right: 6px;">--</span>
             <span id="sensor-badge" class="badge unknown">Unknown</span>
         </div>
         <div class="distance-chart">
             <canvas id="distance-canvas"></canvas>
             <div id="distance-display" class="distance-display">-- cm</div>
-        </div>
-        <div class="vad-tuning">
-            <div class="vad-tuning-field">
-                <label for="sensor-min">Min (cm)</label>
-                <input type="number" id="sensor-min" min="0" max="400" step="5" value="50">
-            </div>
-            <div class="vad-tuning-field">
-                <label for="sensor-max">Max (cm)</label>
-                <input type="number" id="sensor-max" min="0" max="400" step="5" value="100">
-            </div>
-            <div class="vad-tuning-field">
-                <label for="sensor-arrival-hold">Arrival hold (s)</label>
-                <input type="number" id="sensor-arrival-hold" min="0" max="30" step="0.5" value="2.0">
-            </div>
-            <div class="vad-tuning-field">
-                <label for="sensor-departure-hold">Departure hold (s)</label>
-                <input type="number" id="sensor-departure-hold" min="0" max="30" step="0.5" value="3.0">
-            </div>
-            <div class="vad-tuning-field">
-                <label for="sensor-steady">Steady for (s)</label>
-                <input type="number" id="sensor-steady" min="0" max="10" step="0.5" value="1.0">
-            </div>
-            <button class="icon-btn" style="padding: 5px 14px; font-size: 0.75rem;" onclick="saveSensorSettings()">Apply</button>
-            <span id="sensor-save-status" style="font-size: 0.7rem; color: var(--text-secondary);"></span>
-            <span class="vad-tuning-hint" style="width: 100%;">Readings must stay steady (not bouncing around) for "Steady for" seconds before they're trusted at all - filters out sensor noise/interference with nothing actually there. Once trusted, compares a 3-second rolling average against Min/Max - closer than Min or farther than Max never counts. Must stay inside that band for the arrival hold time to count as arrived (filters people walking by), and clear the band for the departure hold time to count as left.</span>
         </div>
     </div>
 
@@ -1075,37 +1013,38 @@
         </div>
     </div>
 
-    <!-- Arrival Chime -->
+    <!-- Simulation Controls -->
     <div class="card">
         <div class="card-header">
-            <span class="card-title">Arrival Chime</span>
-            <span id="chime-badge" class="badge unknown">Checking&hellip;</span>
+            <span class="card-title">Simulator</span>
+            <span class="badge" style="background: var(--accent-yellow); color: #000;">Test Mode</span>
         </div>
-        <div class="vad-tuning" style="border-top: none; padding-top: 0;">
-            <div class="vad-tuning-field">
-                <label for="chime-select">Sound</label>
-                <select id="chime-select" style="background: var(--bg-card); border: 1px solid var(--border); color: var(--text-primary); padding: 4px 6px; font-size: 0.75rem; border-radius: 2px;">
-                    <option value="classic">Classic</option>
-                    <option value="double_beep">Double Beep</option>
-                    <option value="soft">Soft</option>
-                    <option value="urgent">Urgent</option>
-                    <option value="custom" id="chime-custom-option" disabled>Custom (none uploaded)</option>
-                </select>
-            </div>
-            <button class="icon-btn" style="padding: 5px 14px; font-size: 0.75rem;" onclick="saveChimeSettings()">Apply</button>
-            <button class="icon-btn" style="padding: 5px 14px; font-size: 0.75rem;" onclick="testAudioDevice('headset')">🔊 Test</button>
-            <span id="chime-save-status" style="font-size: 0.7rem; color: var(--text-secondary);"></span>
+        <div style="display: flex; gap: 12px; margin-bottom: 12px;">
+            <button class="sim-btn arrive" onclick="simulateCarArrived()">
+                🚗 Car Arrives
+            </button>
+            <button class="sim-btn leave" onclick="simulateCarLeft()">
+                👋 Car Leaves
+            </button>
         </div>
-        <div class="vad-tuning" style="margin-top: 0;">
-            <div class="vad-tuning-field">
-                <label for="chime-upload">Or upload your own (.wav)</label>
-                <input type="file" id="chime-upload" accept="audio/wav,.wav">
-            </div>
-            <button class="icon-btn" style="padding: 5px 14px; font-size: 0.75rem;" onclick="uploadChime()">Upload &amp; use</button>
-            <span id="chime-upload-status" style="font-size: 0.7rem; color: var(--text-secondary);"></span>
+        <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+            <button class="sim-btn" style="background: var(--bg-hover); color: var(--text-primary); flex: 1; min-width: 120px;" onclick="playTestAudio('recording_input')">
+                🎤 Your Recording
+            </button>
+            <button class="sim-btn" style="background: var(--accent-blue); color: #fff; flex: 1; min-width: 120px;" onclick="playTestAudio('recording_processed')">
+                🎧 AEC Processed
+            </button>
         </div>
+        <div style="display: flex; gap: 12px; margin-top: 8px;">
+            <button class="sim-btn" style="background: var(--bg-secondary); color: var(--text-secondary); flex: 1; font-size: 0.75rem;" onclick="playTestAudio('customer_raw')">
+                Demo: Raw
+            </button>
+            <button class="sim-btn" style="background: var(--bg-secondary); color: var(--text-secondary); flex: 1; font-size: 0.75rem;" onclick="playTestAudio('customer_processed')">
+                Demo: Processed
+            </button>
+        </div>
+        <audio id="test-audio" style="display: none;"></audio>
     </div>
-
 
     <!-- Tabs for Audio -->
     <div class="tabs">
@@ -1130,19 +1069,6 @@
                         </div>
                     </div>
                     <span id="meter-val-outdoor-mic" class="meter-value">-∞ dB</span>
-                </div>
-                <div class="meter-row" style="justify-content: flex-start; gap: 10px;">
-                    <span class="meter-label" style="width: auto; flex: none;">Outdoor Mic Noise Filter</span>
-                    <span id="denoise-badge" class="badge unknown">Checking&hellip;</span>
-                </div>
-                <div class="vad-tuning">
-                    <div class="vad-tuning-field">
-                        <label for="denoise-atten">Noise reduction (dB)</label>
-                        <input type="number" id="denoise-atten" min="0" max="100" step="1" value="40">
-                        <span class="vad-tuning-hint">0 = filter off, 100 = max (can cut speech mid-word - 40 is the tested-safe value)</span>
-                    </div>
-                    <button class="icon-btn" style="padding: 5px 14px; font-size: 0.75rem;" onclick="saveDenoiseSettings()">Apply</button>
-                    <span id="denoise-save-status" style="font-size: 0.7rem; color: var(--text-secondary);"></span>
                 </div>
                 <div class="meter-row">
                     <span class="meter-label">Speaker</span>
@@ -1423,11 +1349,7 @@
                         <button id="mute-outdoor-speaker" class="mute-btn" onclick="toggleMute('outdoor_speaker')">&#128266;</button>
                         Outdoor Speaker
                     </span>
-                    <span style="display: flex; align-items: center; gap: 10px;">
-                        <button class="icon-btn" id="test-btn-outdoor_speaker" style="padding: 4px 10px; font-size: 0.75rem;" onclick="testAudioDevice('outdoor_speaker')">Test</button>
-                        <button class="icon-btn" id="test-btn-raw" style="padding: 4px 10px; font-size: 0.75rem;" onclick="testAudioRaw()" title="Bypasses PipeWire entirely - plays straight to the hardware">Test (Raw HW)</button>
-                        <span id="vol-speaker-value" class="volume-value">80%</span>
-                    </span>
+                    <span id="vol-speaker-value" class="volume-value">80%</span>
                 </div>
                 <input type="range" id="vol-speaker" class="volume-slider"
                        min="0" max="150" value="80"
@@ -1440,17 +1362,12 @@
                         <button id="mute-headset" class="mute-btn" onclick="toggleMute('headset')">&#128266;</button>
                         Headset
                     </span>
-                    <span style="display: flex; align-items: center; gap: 10px;">
-                        <button class="icon-btn" id="test-btn-headset" style="padding: 4px 10px; font-size: 0.75rem;" onclick="testAudioDevice('headset')">Test</button>
-                        <span id="vol-headset-value" class="volume-value">100%</span>
-                    </span>
+                    <span id="vol-headset-value" class="volume-value">100%</span>
                 </div>
                 <input type="range" id="vol-headset" class="volume-slider"
                        min="0" max="150" value="100"
                        oninput="updateVolume('headset', this.value)">
             </div>
-
-            <div id="test-audio-status" style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 4px; min-height: 1em;"></div>
         </div>
     </div>
 
@@ -1505,8 +1422,8 @@
                     <span id="serial-port" class="info-value">/dev/ttyUSB0</span>
                 </div>
                 <div class="info-row">
-                    <span class="info-label">Detection Band</span>
-                    <span id="threshold" class="info-value">50 - 100 cm</span>
+                    <span class="info-label">Threshold</span>
+                    <span id="threshold" class="info-value">150 cm</span>
                 </div>
             </div>
         </div>
@@ -1529,18 +1446,6 @@
                 <div class="device-label">Headset Mic</div>
                 <div id="dev-headset-source" class="device-name">-</div>
             </div>
-        </div>
-
-        <div class="settings-section">
-            <h3>Bluetooth Headset</h3>
-            <div class="device-item">
-                <button class="icon-btn" id="bt-scan-btn" style="width: 100%;" onclick="scanBluetooth()">
-                    Scan for Devices
-                </button>
-            </div>
-            <div id="bt-status" style="font-size: 0.75rem; color: var(--text-secondary); margin: 6px 0;"></div>
-            <div id="bt-paired-list"></div>
-            <div id="bt-scan-list"></div>
         </div>
 
         <div class="settings-section">
@@ -1570,8 +1475,6 @@
         let peakHoldTime = { outdoor_mic: 0, outdoor_speaker: 0, headset: 0 };
         let distanceCanvas, distanceCtx;
         const MAX_DISTANCE_HISTORY = 60;
-        let currentMinCm = 50;
-        let currentMaxCm = 100;
 
         // API helpers
         async function api(method, endpoint, body = null) {
@@ -1585,12 +1488,7 @@
                 }
                 const response = await fetch(`/api${endpoint}`, options);
                 if (!response.ok) {
-                    let detail = `HTTP ${response.status}`;
-                    try {
-                        const body = await response.json();
-                        if (body && body.detail) detail = body.detail;
-                    } catch (_) { /* body wasn't JSON - keep the generic message */ }
-                    throw new Error(detail);
+                    throw new Error(`HTTP ${response.status}`);
                 }
                 return await response.json();
             } catch (error) {
@@ -1623,7 +1521,7 @@
             try {
                 const settings = await api('GET', '/settings');
                 document.getElementById('serial-port').textContent = settings.serial_port;
-                document.getElementById('threshold').textContent = `${settings.detect_min_cm} - ${settings.detect_max_cm} cm`;
+                document.getElementById('threshold').textContent = settings.detect_threshold_cm + ' cm';
                 document.getElementById('dev-outdoor-mic').textContent = settings.devices.outdoor_mic || '-';
                 document.getElementById('dev-outdoor-speaker').textContent = settings.devices.outdoor_speaker || '-';
                 document.getElementById('dev-headset-sink').textContent = settings.devices.headset_sink || '-';
@@ -1634,7 +1532,7 @@
                 const container = document.getElementById('pipewire-nodes');
                 if (nodes.nodes && nodes.nodes.length > 0) {
                     container.innerHTML = nodes.nodes.map(n =>
-                        `<div style="margin-bottom: 8px; padding: 8px; background: var(--bg-card); border-radius: 2px;">
+                        `<div style="margin-bottom: 8px; padding: 8px; background: var(--bg-card); border-radius: 4px;">
                             <div style="color: var(--accent-blue); font-family: monospace;">${n.name}</div>
                             <div style="font-size: 0.625rem; margin-top: 2px;">${n.description} (${n.class})</div>
                         </div>`
@@ -1645,8 +1543,6 @@
             } catch (e) {
                 console.error('Failed to load settings:', e);
             }
-
-            loadBluetoothPaired();
         }
 
         async function refreshAudio() {
@@ -1655,120 +1551,6 @@
                 await loadSettings();
             } catch (e) {
                 console.error('Failed to refresh audio:', e);
-            }
-        }
-
-        // Bluetooth headset pairing
-        function btDeviceRow(mac, name, { paired, connected, audioReady, busy } = {}) {
-            const safeName = (name || mac).replace(/</g, '&lt;');
-            let actions = '';
-            if (connected) {
-                actions = `<button class="icon-btn" onclick="disconnectBluetooth('${mac}')" ${busy ? 'disabled' : ''}>Disconnect</button>`;
-            } else {
-                actions = `<button class="icon-btn" onclick="connectBluetooth('${mac}')" ${busy ? 'disabled' : ''}>${paired ? 'Connect' : 'Pair & Connect'}</button>`;
-            }
-            if (paired) {
-                actions += ` <button class="icon-btn" onclick="forgetBluetooth('${mac}')" ${busy ? 'disabled' : ''}>Forget</button>`;
-            }
-            // "Connected" (radio link up) and "Ready" (audio path actually
-            // working - PipeWire's caught up) aren't the same moment - a
-            // device can sit in the gap between the two for a bit. Show
-            // that honestly instead of a single "Connected" badge that
-            // might not mean audio actually works yet.
-            let badge = '';
-            if (connected && audioReady) {
-                badge = ' <span class="badge online" style="margin-left:6px;">Ready</span>';
-            } else if (connected) {
-                badge = ' <span class="badge" style="margin-left:6px; background: var(--accent-yellow); color:#000;">Connecting&hellip;</span>';
-            }
-            return `<div class="device-item" id="bt-row-${mac.replace(/:/g, '')}" style="display:flex; align-items:center; justify-content:space-between; gap: 8px;">
-                <div>
-                    <div class="device-label">${safeName}${badge}</div>
-                    <div class="device-name" style="font-size:0.7rem;">${mac}</div>
-                </div>
-                <div style="display:flex; gap: 6px;">${actions}</div>
-            </div>`;
-        }
-
-        async function loadBluetoothPaired() {
-            const container = document.getElementById('bt-paired-list');
-            try {
-                const data = await api('GET', '/bluetooth/devices');
-                if (data.devices && data.devices.length > 0) {
-                    container.innerHTML = data.devices.map(d =>
-                        btDeviceRow(d.mac, d.name, { paired: d.paired, connected: d.connected, audioReady: d.audio_ready })
-                    ).join('');
-                } else {
-                    container.innerHTML = '<div style="font-size:0.75rem; color: var(--text-secondary);">No paired devices yet.</div>';
-                }
-            } catch (e) {
-                console.error('Failed to load Bluetooth devices:', e);
-            }
-        }
-
-        async function scanBluetooth() {
-            const btn = document.getElementById('bt-scan-btn');
-            const status = document.getElementById('bt-status');
-            const listEl = document.getElementById('bt-scan-list');
-            btn.disabled = true;
-            btn.textContent = 'Scanning... (8s)';
-            status.textContent = 'Put the headset in pairing mode now.';
-            listEl.innerHTML = '';
-
-            try {
-                const data = await api('GET', '/bluetooth/scan?duration=8');
-                if (data.devices && data.devices.length > 0) {
-                    listEl.innerHTML = data.devices
-                        .filter(d => !d.paired)
-                        .map(d => btDeviceRow(d.mac, d.name, { paired: false, connected: false }))
-                        .join('');
-                    status.textContent = `Found ${data.devices.length} device(s).`;
-                } else {
-                    status.textContent = 'No devices found. Make sure the headset is in pairing mode and try again.';
-                }
-            } catch (e) {
-                console.error('Bluetooth scan failed:', e);
-                status.textContent = 'Scan failed.';
-            } finally {
-                btn.disabled = false;
-                btn.textContent = 'Scan for Devices';
-            }
-        }
-
-        async function connectBluetooth(mac) {
-            const status = document.getElementById('bt-status');
-            status.textContent = `Connecting to ${mac}...`;
-            try {
-                const result = await api('POST', '/bluetooth/connect', { mac });
-                status.textContent = result.warning || `Connected. Headset set as active audio device.`;
-                await loadSettings();
-            } catch (e) {
-                console.error('Bluetooth connect failed:', e);
-                status.textContent = `Connect failed: ${e.message}`;
-            }
-        }
-
-        async function disconnectBluetooth(mac) {
-            const status = document.getElementById('bt-status');
-            try {
-                await api('POST', '/bluetooth/disconnect', { mac });
-                status.textContent = 'Disconnected.';
-                await loadBluetoothPaired();
-            } catch (e) {
-                console.error('Bluetooth disconnect failed:', e);
-                status.textContent = `Disconnect failed: ${e.message}`;
-            }
-        }
-
-        async function forgetBluetooth(mac) {
-            const status = document.getElementById('bt-status');
-            try {
-                await api('POST', '/bluetooth/forget', { mac });
-                status.textContent = 'Device removed.';
-                await loadBluetoothPaired();
-            } catch (e) {
-                console.error('Bluetooth forget failed:', e);
-                status.textContent = `Remove failed: ${e.message}`;
             }
         }
 
@@ -2041,6 +1823,9 @@
                 updateMuteButton('headset', state.muted.headset);
             }
 
+            // Simulate audio levels based on state
+            simulateAudioLevels(state);
+
             currentState = state;
         }
 
@@ -2070,33 +1855,35 @@
             }
         }
 
-        // Real audio levels, fetched from /api/audio-levels (actual PipeWire
-        // signal, not simulated). The capture chain's monitor tap sits well
-        // below full scale, so a display-only gain makes the meter usable -
-        // it doesn't affect the raw values the API returns.
-        const METER_DISPLAY_GAIN = 8;
-
-        async function pollLevels() {
-            let levels;
-            try {
-                levels = await api('GET', '/audio-levels');
-            } catch (error) {
-                levels = {};
-            }
-
+        // Simulate audio levels (visual feedback)
+        function simulateAudioLevels(state) {
             const devices = ['outdoor_mic', 'outdoor_speaker', 'headset'];
+
             devices.forEach(device => {
-                const muted = currentState?.muted?.[device] || false;
-                const raw = levels[device] || { peak: 0, rms: 0 };
-                const targetLevel = muted ? 0 : Math.min(1, raw.rms * METER_DISPLAY_GAIN);
-                const targetPeak = muted ? 0 : Math.min(1, raw.peak * METER_DISPLAY_GAIN);
+                let baseLevel = 0;
+                const volume = state.volumes?.[device] || 1.0;
+                const muted = state.muted?.[device] || false;
+
+                if (!muted && volume > 0) {
+                    // Simulate activity based on car presence and PTT state
+                    if (device === 'outdoor_mic' && state.lane_status === 'car_present') {
+                        baseLevel = 0.3 + Math.random() * 0.4; // Customer talking
+                    } else if (device === 'outdoor_speaker' && state.ptt_active) {
+                        baseLevel = 0.4 + Math.random() * 0.3; // Staff talking
+                    } else if (device === 'headset') {
+                        baseLevel = 0.1 + Math.random() * 0.2; // Background
+                    } else {
+                        baseLevel = Math.random() * 0.1; // Ambient noise
+                    }
+                    baseLevel *= volume;
+                }
 
                 // Smooth transition
-                audioLevels[device] = audioLevels[device] * 0.6 + targetLevel * 0.4;
+                audioLevels[device] = audioLevels[device] * 0.7 + baseLevel * 0.3;
 
                 // Peak hold
-                if (targetPeak > peakLevels[device]) {
-                    peakLevels[device] = targetPeak;
+                if (audioLevels[device] > peakLevels[device]) {
+                    peakLevels[device] = audioLevels[device];
                     peakHoldTime[device] = 20; // Hold for 20 frames
                 } else if (peakHoldTime[device] > 0) {
                     peakHoldTime[device]--;
@@ -2106,185 +1893,6 @@
 
                 updateMeter(device, audioLevels[device], peakLevels[device]);
             });
-
-        }
-
-        async function loadDenoiseSettings() {
-            try {
-                const result = await api('GET', '/denoise-settings');
-                const badge = document.getElementById('denoise-badge');
-                const attenInput = document.getElementById('denoise-atten');
-                if (badge) {
-                    badge.textContent = result.loaded ? 'Active' : 'Not loaded';
-                    badge.className = `badge ${result.loaded ? 'online' : 'offline'}`;
-                }
-                if (attenInput && document.activeElement !== attenInput) {
-                    attenInput.value = result.attenuation_limit_db;
-                }
-            } catch (error) {
-                console.error('Failed to load denoise settings:', error);
-            }
-        }
-
-        async function saveDenoiseSettings() {
-            const status = document.getElementById('denoise-save-status');
-            const attenuation_limit_db = parseFloat(document.getElementById('denoise-atten').value);
-
-            try {
-                await api('POST', '/denoise-settings', { attenuation_limit_db });
-                status.textContent = 'Applied.';
-                loadDenoiseSettings();
-            } catch (error) {
-                console.error('Failed to save denoise settings:', error);
-                status.textContent = error.message || 'Failed to apply.';
-            } finally {
-                setTimeout(() => { status.textContent = ''; }, 3000);
-            }
-        }
-
-        // Sensor detection limits (steadiness gate + distance band + 3s-averaged arrival/departure hysteresis)
-        async function loadSensorSettings() {
-            try {
-                const result = await api('GET', '/sensor-settings');
-                const minInput = document.getElementById('sensor-min');
-                const maxInput = document.getElementById('sensor-max');
-                const arrivalInput = document.getElementById('sensor-arrival-hold');
-                const departureInput = document.getElementById('sensor-departure-hold');
-                const steadyInput = document.getElementById('sensor-steady');
-                const stableBadge = document.getElementById('sensor-stable-badge');
-                currentMinCm = result.detect_min_cm;
-                currentMaxCm = result.detect_max_cm;
-                if (minInput && document.activeElement !== minInput) {
-                    minInput.value = result.detect_min_cm;
-                }
-                if (maxInput && document.activeElement !== maxInput) {
-                    maxInput.value = result.detect_max_cm;
-                }
-                if (arrivalInput && document.activeElement !== arrivalInput) {
-                    arrivalInput.value = result.arrival_hold_sec;
-                }
-                if (departureInput && document.activeElement !== departureInput) {
-                    departureInput.value = result.departure_hold_sec;
-                }
-                if (steadyInput && document.activeElement !== steadyInput) {
-                    steadyInput.value = result.steady_sec;
-                }
-                if (stableBadge) {
-                    if (result.is_stable === null || result.is_stable === undefined) {
-                        stableBadge.textContent = '--';
-                        stableBadge.className = 'badge unknown';
-                    } else {
-                        stableBadge.textContent = result.is_stable ? 'Steady' : 'Noisy';
-                        stableBadge.className = `badge ${result.is_stable ? 'online' : 'offline'}`;
-                    }
-                }
-            } catch (error) {
-                console.error('Failed to load sensor settings:', error);
-            }
-        }
-
-        async function saveSensorSettings() {
-            const status = document.getElementById('sensor-save-status');
-            const detect_min_cm = parseInt(document.getElementById('sensor-min').value, 10);
-            const detect_max_cm = parseInt(document.getElementById('sensor-max').value, 10);
-            const arrival_hold_sec = parseFloat(document.getElementById('sensor-arrival-hold').value);
-            const departure_hold_sec = parseFloat(document.getElementById('sensor-departure-hold').value);
-            const steady_sec = parseFloat(document.getElementById('sensor-steady').value);
-
-            try {
-                await api('POST', '/sensor-settings', { detect_min_cm, detect_max_cm, arrival_hold_sec, departure_hold_sec, steady_sec });
-                status.textContent = 'Applied.';
-                loadSensorSettings();
-            } catch (error) {
-                console.error('Failed to save sensor settings:', error);
-                status.textContent = error.message || 'Failed to apply.';
-            } finally {
-                setTimeout(() => { status.textContent = ''; }, 3000);
-            }
-        }
-
-        async function resetSensor() {
-            const status = document.getElementById('sensor-reset-status');
-            status.textContent = 'Resetting...';
-            try {
-                await api('POST', '/sensor-reset');
-                status.textContent = 'Lane marked empty.';
-                pollState();
-            } catch (error) {
-                console.error('Failed to reset sensor:', error);
-                status.textContent = error.message || 'Failed to reset.';
-            } finally {
-                setTimeout(() => { status.textContent = ''; }, 3000);
-            }
-        }
-
-        // Arrival chime selection / upload
-        async function loadChimeSettings() {
-            try {
-                const result = await api('GET', '/chime-settings');
-                const badge = document.getElementById('chime-badge');
-                const select = document.getElementById('chime-select');
-                const customOption = document.getElementById('chime-custom-option');
-                if (badge) {
-                    badge.textContent = result.selected.replace('_', ' ');
-                    badge.className = 'badge online';
-                }
-                if (customOption) {
-                    customOption.disabled = !result.custom_uploaded;
-                    customOption.textContent = result.custom_uploaded ? 'Custom (uploaded)' : 'Custom (none uploaded)';
-                }
-                if (select && document.activeElement !== select) {
-                    select.value = result.selected;
-                }
-            } catch (error) {
-                console.error('Failed to load chime settings:', error);
-            }
-        }
-
-        async function saveChimeSettings() {
-            const status = document.getElementById('chime-save-status');
-            const chime = document.getElementById('chime-select').value;
-
-            try {
-                await api('POST', '/chime-settings', { chime });
-                status.textContent = 'Applied.';
-                loadChimeSettings();
-            } catch (error) {
-                console.error('Failed to save chime settings:', error);
-                status.textContent = error.message || 'Failed to apply.';
-            } finally {
-                setTimeout(() => { status.textContent = ''; }, 3000);
-            }
-        }
-
-        async function uploadChime() {
-            const status = document.getElementById('chime-upload-status');
-            const fileInput = document.getElementById('chime-upload');
-            const file = fileInput.files[0];
-            if (!file) {
-                status.textContent = 'Choose a .wav file first.';
-                setTimeout(() => { status.textContent = ''; }, 3000);
-                return;
-            }
-
-            status.textContent = 'Uploading...';
-            try {
-                const formData = new FormData();
-                formData.append('file', file);
-                const response = await fetch('/api/chime-upload', { method: 'POST', body: formData });
-                if (!response.ok) {
-                    const body = await response.json().catch(() => ({}));
-                    throw new Error(body.detail || `HTTP ${response.status}`);
-                }
-                status.textContent = 'Uploaded - now playing on arrival.';
-                fileInput.value = '';
-                loadChimeSettings();
-            } catch (error) {
-                console.error('Chime upload failed:', error);
-                status.textContent = error.message || 'Upload failed.';
-            } finally {
-                setTimeout(() => { status.textContent = ''; }, 5000);
-            }
         }
 
         function updateMeter(device, level, peak) {
@@ -2330,23 +1938,18 @@
 
             const w = distanceCanvas.width;
             const h = distanceCanvas.height;
+            const threshold = 150; // Detection threshold
             const maxDist = 400;
 
             distanceCtx.clearRect(0, 0, w, h);
 
-            // Draw the min/max detection band (shaded strip + dashed edges)
-            const minY = h - (Math.min(currentMinCm, maxDist) / maxDist) * h;
-            const maxY = h - (Math.min(currentMaxCm, maxDist) / maxDist) * h;
-            distanceCtx.fillStyle = 'rgba(204, 0, 0, 0.08)';
-            distanceCtx.fillRect(0, maxY, w, minY - maxY);
-
-            distanceCtx.strokeStyle = 'rgba(204, 0, 0, 0.4)';
+            // Draw threshold line
+            const thresholdY = h - (threshold / maxDist) * h;
+            distanceCtx.strokeStyle = 'rgba(233, 69, 96, 0.3)';
             distanceCtx.setLineDash([5, 5]);
             distanceCtx.beginPath();
-            distanceCtx.moveTo(0, minY);
-            distanceCtx.lineTo(w, minY);
-            distanceCtx.moveTo(0, maxY);
-            distanceCtx.lineTo(w, maxY);
+            distanceCtx.moveTo(0, thresholdY);
+            distanceCtx.lineTo(w, thresholdY);
             distanceCtx.stroke();
             distanceCtx.setLineDash([]);
 
@@ -2372,7 +1975,7 @@
             distanceCtx.lineTo((distanceHistory.length - 1) * step, h);
             distanceCtx.lineTo(0, h);
             distanceCtx.closePath();
-            distanceCtx.fillStyle = 'rgba(0, 84, 227, 0.1)';
+            distanceCtx.fillStyle = 'rgba(88, 166, 255, 0.1)';
             distanceCtx.fill();
         }
 
@@ -2444,54 +2047,38 @@
             }
         }
 
-        // Output device testing (plays the chime through that device on the server)
-        async function testAudioDevice(device) {
-            const btn = document.getElementById(`test-btn-${device}`);
-            const status = document.getElementById('test-audio-status');
-            const label = device === 'outdoor_speaker' ? 'Outdoor Speaker' : 'Headset';
-
-            btn.disabled = true;
-            const originalText = btn.textContent;
-            btn.textContent = '...';
-            status.textContent = `Playing test sound to ${label}...`;
-
+        // Simulation controls
+        async function simulateCarArrived() {
             try {
-                await api('POST', '/test-audio', { device });
-                status.textContent = `Test sound sent to ${label}.`;
+                await api('POST', '/simulate/car-arrived');
+                // Visual feedback
+                const btn = document.querySelector('.sim-btn.arrive');
+                btn.style.transform = 'scale(0.95)';
+                setTimeout(() => btn.style.transform = '', 150);
             } catch (error) {
-                console.error('Test audio failed:', error);
-                status.textContent = `Failed to play test sound to ${label}: ${error.message}`;
-            } finally {
-                btn.disabled = false;
-                btn.textContent = originalText;
-                setTimeout(() => {
-                    if (status.textContent.includes(label)) status.textContent = '';
-                }, 4000);
+                console.error('Simulate car arrived failed:', error);
             }
         }
 
-        async function testAudioRaw() {
-            const btn = document.getElementById('test-btn-raw');
-            const status = document.getElementById('test-audio-status');
-
-            btn.disabled = true;
-            const originalText = btn.textContent;
-            btn.textContent = '...';
-            status.textContent = 'Playing straight to hardware (bypassing PipeWire)...';
-
+        async function simulateCarLeft() {
             try {
-                const result = await api('POST', '/test-audio-raw');
-                status.textContent = result.message || 'Raw hardware test played.';
+                await api('POST', '/simulate/car-left');
+                // Visual feedback
+                const btn = document.querySelector('.sim-btn.leave');
+                btn.style.transform = 'scale(0.95)';
+                setTimeout(() => btn.style.transform = '', 150);
             } catch (error) {
-                console.error('Raw hardware test failed:', error);
-                status.textContent = `Raw hardware test failed: ${error.message}`;
-            } finally {
-                btn.disabled = false;
-                btn.textContent = originalText;
-                setTimeout(() => {
-                    if (status.textContent.includes('hardware')) status.textContent = '';
-                }, 5000);
+                console.error('Simulate car left failed:', error);
             }
+        }
+
+        function playTestAudio(type) {
+            const audio = document.getElementById('test-audio');
+            audio.src = `/assets/${type}.wav`;
+            audio.play().catch(e => {
+                console.error('Failed to play audio:', e);
+                alert('Audio playback failed. Try downloading the file directly from server/assets/');
+            });
         }
 
         // Mode control
@@ -2557,17 +2144,7 @@
             updateStats();
             pollInterval = setInterval(() => {
                 pollState();
-            }, 500);
-
-            // Levels poll faster for smoother meters
-            loadDenoiseSettings();
-            loadSensorSettings();
-            loadChimeSettings();
-            setInterval(pollLevels, 150);
-
-            // Sensor steadiness badge - worth refreshing more often than the
-            // other settings cards since it reflects live sensor noise
-            setInterval(loadSensorSettings, 1000);
+            }, 500); // Poll faster for smoother meters
 
             // Stats less frequently
             setInterval(updateStats, 5000);

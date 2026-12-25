@@ -7,28 +7,12 @@ Handles volume control, muting, and PTT (push-to-talk) mode.
 import json
 import logging
 import subprocess
-import threading
-import time
 from pathlib import Path
 from typing import Optional
 
 from .models import AudioMode
 
 logger = logging.getLogger(__name__)
-
-# The loopback stream module-loopback creates for outdoor-mic -> headset
-# audio (see pipewire/99-drivethru-aec.conf). Gating this specific node lets
-# voice detection duck wind/engine noise to the headset independently of the
-# user's manual outdoor-mic mute button.
-MIC_TO_HEADSET_NODE = "dt_loopback_mic_playback"
-
-# The DeepFilterNet filter-chain's capture-side node (see
-# pipewire/97-drivethru-deepfilter.conf) - this is the one that carries the
-# LADSPA control ports as live-settable Props, not the "dt_denoised_source"
-# output side. Its LADSPA node was named "deepfilter" in that config, which
-# is why PipeWire prefixes every control port name with "deepfilter:".
-DENOISE_NODE_NAME = "dt_deepfilter_capture"
-DENOISE_ATTEN_PORT = "deepfilter:Attenuation Limit (dB)"
 
 
 class AudioController:
@@ -61,10 +45,6 @@ class AudioController:
         self.mode: AudioMode = AudioMode.FULL_DUPLEX
         self.ptt_active: bool = False
 
-        # Voice-gated mic->headset: when enabled, mute the mic->headset
-        # loopback unless voice_detector says someone is actually talking.
-        self.voice_gate_enabled: bool = False
-
         # Node ID cache (node name -> ID)
         self._node_ids: dict[str, Optional[int]] = {}
 
@@ -89,44 +69,31 @@ class AudioController:
             logger.error(f"Command not found: {cmd[0]}")
             raise
 
-    def _get_node_id(self, node_name: str, retries: int = 3) -> Optional[int]:
+    def _get_node_id(self, node_name: str) -> Optional[int]:
         """Get PipeWire node ID by name using pw-dump."""
         if node_name in self._node_ids:
             return self._node_ids[node_name]
 
-        for attempt in range(retries):
-            try:
-                result = self._run_command(["pw-dump"], check=True)
-                nodes = json.loads(result.stdout)
+        try:
+            result = self._run_command(["pw-dump"], check=True)
+            nodes = json.loads(result.stdout)
 
-                for node in nodes:
-                    if node.get("type") == "PipeWire:Interface:Node":
-                        props = node.get("info", {}).get("props", {})
-                        name = props.get("node.name", "")
-                        if name == node_name:
-                            node_id = node.get("id")
-                            self._node_ids[node_name] = node_id
-                            return node_id
+            for node in nodes:
+                if node.get("type") == "PipeWire:Interface:Node":
+                    props = node.get("info", {}).get("props", {})
+                    name = props.get("node.name", "")
+                    if name == node_name:
+                        node_id = node.get("id")
+                        self._node_ids[node_name] = node_id
+                        return node_id
 
-                logger.warning(f"Node not found: {node_name}")
-                self._node_ids[node_name] = None
-                return None
+            logger.warning(f"Node not found: {node_name}")
+            self._node_ids[node_name] = None
+            return None
 
-            except json.JSONDecodeError as e:
-                # pw-dump can return a truncated snapshot if the graph is
-                # still settling right after PipeWire/WirePlumber start -
-                # retry briefly rather than failing the whole lookup.
-                if attempt + 1 < retries:
-                    logger.warning(f"pw-dump returned malformed JSON (attempt {attempt + 1}/{retries}): {e}")
-                    time.sleep(0.5)
-                    continue
-                logger.error(f"Failed to get node ID for {node_name}: {e}")
-                return None
-            except Exception as e:
-                logger.error(f"Failed to get node ID for {node_name}: {e}")
-                return None
-
-        return None
+        except Exception as e:
+            logger.error(f"Failed to get node ID for {node_name}: {e}")
+            return None
 
     def refresh_node_ids(self) -> None:
         """Clear node ID cache and refresh."""
@@ -270,35 +237,6 @@ class AudioController:
 
         return True
 
-    def _play_sound_fire_and_forget(self, sink: str, sound_path: Path, timeout: float = 10.0) -> bool:
-        """
-        Play a sound file to a sink without blocking the caller. Unlike a
-        bare Popen() (which leaks a zombie process once pw-play exits, and
-        can leave a permanently stuck process if pw-play ever hangs - e.g.
-        PipeWire restarting mid-playback), this reaps the child in a
-        background thread and kills it if it runs past `timeout`.
-        """
-        try:
-            proc = subprocess.Popen(
-                ["pw-play", "--target", sink, str(sound_path)],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        except Exception as e:
-            logger.error(f"Failed to start pw-play for {sink}: {e}")
-            return False
-
-        def _reap():
-            try:
-                proc.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                logger.warning(f"pw-play to {sink} exceeded {timeout}s, killing it")
-                proc.kill()
-                proc.wait()
-
-        threading.Thread(target=_reap, daemon=True).start()
-        return True
-
     def play_chime(self, chime_path: Path, headset_sink: Optional[str] = None) -> bool:
         """Play a chime sound to the headset."""
         if not chime_path.exists():
@@ -310,83 +248,17 @@ class AudioController:
             logger.warning("No headset sink configured for chime")
             return False
 
-        return self._play_sound_fire_and_forget(sink, chime_path)
-
-    def play_test_sound(self, device: str, sound_path: Path) -> bool:
-        """Play a test sound to a specific output device (outdoor_speaker or headset)."""
-        if not sound_path.exists():
-            logger.warning(f"Test sound file not found: {sound_path}")
-            return False
-
-        if device == "outdoor_speaker":
-            sink = self.outdoor_speaker_node
-        elif device == "headset":
-            sink = self.headset_sink_node
-        else:
-            logger.warning(f"Unknown output device: {device}")
-            return False
-
-        if not sink:
-            logger.warning(f"No sink configured for {device}")
-            return False
-
-        return self._play_sound_fire_and_forget(sink, sound_path)
-
-    def set_denoise_attenuation(self, atten_db: float) -> bool:
-        """
-        Live-tune the DeepFilterNet outdoor-mic noise suppression without a
-        PipeWire restart. 0 = fully bypassed (no suppression), 100 = full/
-        unlimited suppression (this cut speech mid-word in testing - avoid).
-        No-op (returns False) if the filter isn't loaded, e.g. running
-        against an older PipeWire config that predates 97-drivethru-deepfilter.conf.
-        """
-        atten_db = max(0.0, min(100.0, atten_db))
-        node_id = self._get_node_id(DENOISE_NODE_NAME)
-        if node_id is None:
-            logger.warning(f"Denoise node {DENOISE_NODE_NAME} not found - is 97-drivethru-deepfilter.conf loaded?")
-            return False
-
         try:
-            self._run_command(
-                ["pw-cli", "set-param", str(node_id), "Props",
-                 f'{{ params = [ "{DENOISE_ATTEN_PORT}" {atten_db:.1f} ] }}'],
-                check=True,
+            # Use pw-play to play to specific sink
+            subprocess.Popen(
+                ["pw-play", "--target", sink, str(chime_path)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
             )
             return True
         except Exception as e:
-            logger.error(f"Failed to set denoise attenuation: {e}")
+            logger.error(f"Failed to play chime: {e}")
             return False
-
-    def get_denoise_attenuation(self) -> Optional[float]:
-        """Read the DeepFilterNet node's current live Attenuation Limit (dB), if loaded."""
-        node_id = self._get_node_id(DENOISE_NODE_NAME)
-        if node_id is None:
-            return None
-        try:
-            result = self._run_command(["pw-cli", "enum-params", str(node_id), "Props"], check=True)
-            # Output has two "Props" objects; the second carries the LADSPA
-            # controls as alternating String/Float lines in a "params" Struct.
-            lines = result.stdout.splitlines()
-            for i, line in enumerate(lines):
-                if DENOISE_ATTEN_PORT in line:
-                    value_line = lines[i + 1].strip()
-                    if value_line.startswith("Float"):
-                        return float(value_line.split()[1])
-        except Exception as e:
-            logger.warning(f"Failed to read denoise attenuation: {e}")
-        return None
-
-    def set_voice_gate_enabled(self, enabled: bool) -> None:
-        """Enable/disable voice-gating. Disabling always leaves the mic->headset path open."""
-        self.voice_gate_enabled = enabled
-        if not enabled:
-            self._set_mute(MIC_TO_HEADSET_NODE, False)
-
-    def apply_voice_gate(self, voice_detected: bool) -> bool:
-        """Mute/unmute the mic->headset loopback based on voice detection (no-op if disabled)."""
-        if not self.voice_gate_enabled:
-            return True
-        return self._set_mute(MIC_TO_HEADSET_NODE, not voice_detected)
 
     def apply_initial_settings(self) -> None:
         """Apply initial volume and mode settings."""

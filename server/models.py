@@ -58,35 +58,6 @@ class PTTUpdate(BaseModel):
     active: bool
 
 
-class BluetoothMacRequest(BaseModel):
-    """Request identifying a Bluetooth device by MAC address."""
-    mac: str
-
-
-class TestAudioRequest(BaseModel):
-    """Request to play a test sound to an output device."""
-    device: str
-
-
-class DenoiseSettingsUpdate(BaseModel):
-    """Outdoor-mic noise suppression (DeepFilterNet) tuning update."""
-    attenuation_limit_db: float
-
-
-class SensorSettingsUpdate(BaseModel):
-    """Car-detection distance band / hysteresis tuning update."""
-    detect_min_cm: int
-    detect_max_cm: int
-    arrival_hold_sec: float
-    departure_hold_sec: float
-    steady_sec: float
-
-
-class ChimeSelectRequest(BaseModel):
-    """Select which arrival-chime sound to play (a preset name or 'custom')."""
-    chime: str
-
-
 class Stats(BaseModel):
     """Daily statistics."""
     cars_today: int = 0
